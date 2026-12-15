@@ -1,7 +1,6 @@
 /* ---------- Spider main wiring (SolidJS) ---------- */
-import { render } from "solid-js/web";
-import { createSignal, createMemo, For, Show, onMount, onCleanup } from "solid-js";
-import { createStore, produce } from "solid-js/store";
+import { render } from "@solidjs/web";
+import { createSignal, createMemo, For, Show, createStore, reconcile, onSettled } from "solid-js";
 
 import type { Card as CardModel, MoveSource, Pickup } from "../shared/types";
 import { Card } from "../shared/Card";
@@ -49,27 +48,27 @@ function App() {
 
   function tryMoveSrcDst(src: MoveSource, dstIndex: number): boolean {
     let ok = false;
-    setState(produce((s) => {
+    setState((s) => {
       ok = S.move(s, src, { pile: "tableau", index: dstIndex });
-    }));
+    });
     return ok;
   }
 
   function tryAutoMove(src: MoveSource): boolean {
     let ok = false;
-    setState(produce((s) => { ok = S.autoMove(s, src); }));
+    setState((s) => { ok = S.autoMove(s, src); });
     return ok;
   }
 
   function dealStock(): boolean {
     let ok = false;
-    setState(produce((s) => { ok = S.dealFromStock(s); }));
+    setState((s) => { ok = S.dealFromStock(s); });
     return ok;
   }
 
   function undo(): boolean {
     let ok = false;
-    setState(produce((s) => { ok = S.undo(s); }));
+    setState((s) => { ok = S.undo(s); });
     return ok;
   }
 
@@ -77,7 +76,7 @@ function App() {
 
   function maybeWinCheck() {
     if (!S.isWon(state) || state.finishedAt) return;
-    setState("finishedAt", Date.now());
+    setState((s) => { s.finishedAt = Date.now(); });
     const timeSec = Math.floor((state.finishedAt! - state.startedAt) / 1000);
     Stats.record(GAME_ID, { won: true, timeSec, score: state.score });
     modalShow({
@@ -118,7 +117,7 @@ function App() {
     if (state.moves > 0 && !state.finishedAt) {
       Stats.record(GAME_ID, { won: false });
     }
-    setState(S.newState({ suits: suitsForDifficulty(difficulty()) }));
+    setState(reconcile(S.newState({ suits: suitsForDifficulty(difficulty()) })));
   }
 
   /* ---- Drag pickup ---- */
@@ -266,7 +265,7 @@ function App() {
 
   let boardRef: HTMLDivElement | undefined;
 
-  onMount(() => {
+  onSettled(() => {
     registerMany({
       "new-game": () => newGame(),
       "restart": () => newGame(),
@@ -305,7 +304,7 @@ function App() {
       onAfter: maybeWinCheck,
     });
     dragMgr.attach();
-    onCleanup(() => dragMgr.destroy());
+    return () => dragMgr.destroy();
   });
 
   /* ---- View ---- */
@@ -314,10 +313,10 @@ function App() {
   const fanDownPx = createMemo(() => cssVarPx("--tableau-fan-down"));
 
   const [zoomKey, setZoomKey] = createSignal(0);
-  onMount(() => {
+  onSettled(() => {
     const obs = new MutationObserver(() => setZoomKey((k) => k + 1));
     obs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-zoom"] });
-    onCleanup(() => obs.disconnect());
+    return () => obs.disconnect();
   });
   const fanUp = () => { zoomKey(); return fanUpPx(); };
   const fanDown = () => { zoomKey(); return fanDownPx(); };

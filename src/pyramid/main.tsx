@@ -1,7 +1,6 @@
 /* ---------- Pyramid main wiring (SolidJS) ---------- */
-import { render } from "solid-js/web";
-import { createSignal, createMemo, For, Show, onMount, onCleanup } from "solid-js";
-import { createStore, produce } from "solid-js/store";
+import { render } from "@solidjs/web";
+import { createSignal, createMemo, For, Show, createStore, reconcile, onSettled } from "solid-js";
 
 import { Card } from "../shared/Card";
 import { ModalRoot, show as modalShow, close as modalClose } from "../shared/Modal";
@@ -51,25 +50,25 @@ function App() {
 
   function doRemoveKing(ref: P.PyramidRef): boolean {
     let ok = false;
-    setState(produce((s) => { ok = P.removeKing(s, ref); }));
+    setState((s) => { ok = P.removeKing(s, ref); });
     return ok;
   }
 
   function doRemovePair(a: P.PyramidRef, b: P.PyramidRef): boolean {
     let ok = false;
-    setState(produce((s) => { ok = P.removePair(s, a, b); }));
+    setState((s) => { ok = P.removePair(s, a, b); });
     return ok;
   }
 
   function doDealStock(): boolean {
     let ok = false;
-    setState(produce((s) => { ok = P.dealFromStock(s); }));
+    setState((s) => { ok = P.dealFromStock(s); });
     return ok;
   }
 
   function undo(): boolean {
     let ok = false;
-    setState(produce((s) => { ok = P.undo(s); }));
+    setState((s) => { ok = P.undo(s); });
     if (ok) setSelected(null);
     return ok;
   }
@@ -79,10 +78,10 @@ function App() {
   function maybeEndCheck() {
     if (state.finishedAt) return;
     if (P.isWon(state)) {
-      setState(produce((s) => {
+      setState((s) => {
         s.finishedAt = Date.now();
         s.score += 100;
-      }));
+      });
       const timeSec = Math.floor((state.finishedAt! - state.startedAt) / 1000);
       Stats.record(GAME_ID, { won: true, timeSec, score: state.score });
       modalShow({
@@ -105,7 +104,7 @@ function App() {
         ],
       });
     } else if (P.noMovesLeft(state)) {
-      setState("finishedAt", Date.now());
+      setState((s) => { s.finishedAt = Date.now(); });
       const timeSec = Math.floor((state.finishedAt! - state.startedAt) / 1000);
       const remaining = P.pyramidRemaining(state);
       Stats.record(GAME_ID, { won: false, score: state.score });
@@ -153,7 +152,7 @@ function App() {
     if (state.moves > 0 && !state.finishedAt) {
       Stats.record(GAME_ID, { won: false, score: state.score });
     }
-    setState(P.newState({ maxCycles: cyclesForDifficulty(difficulty()) }));
+    setState(reconcile(P.newState({ maxCycles: cyclesForDifficulty(difficulty()) })));
     setSelected(null);
   }
 
@@ -319,7 +318,7 @@ function App() {
 
   let boardRef: HTMLDivElement | undefined;
 
-  onMount(() => {
+  onSettled(() => {
     registerMany({
       "new-game": () => newGame(),
       "restart": () => newGame(),
@@ -349,17 +348,17 @@ function App() {
     });
 
     boardRef!.addEventListener("pointerdown", onPointerDown);
-    onCleanup(() => boardRef!.removeEventListener("pointerdown", onPointerDown));
+    return () => boardRef!.removeEventListener("pointerdown", onPointerDown);
   });
 
   /* ---- View ---- */
 
   // Recompute layout when zoom changes.
   const [zoomKey, setZoomKey] = createSignal(0);
-  onMount(() => {
+  onSettled(() => {
     const obs = new MutationObserver(() => setZoomKey((k) => k + 1));
     obs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-zoom"] });
-    onCleanup(() => obs.disconnect());
+    return () => obs.disconnect();
   });
 
   const cardW = createMemo(() => { zoomKey(); return cssVarPx("--card-w"); });

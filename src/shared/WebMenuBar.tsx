@@ -9,7 +9,7 @@
  * used by the Tauri menu listener, so individual games don't need
  * any new wiring beyond what they already register.
  */
-import { createSignal, For, Show, onCleanup, onMount } from "solid-js";
+import { createSignal, For, Show, onSettled } from "solid-js";
 import { fire } from "./menu";
 
 export interface MenuItem {
@@ -119,15 +119,15 @@ export function WebMenuBar(props: { menus: () => MenuColumn[]; appName: string }
   // `data-web-menu` attribute would push the board down by 28px under
   // an invisible menu bar.
   const web = isWeb();
-  onMount(() => {
+  onSettled(() => {
     if (!web) return;
     document.addEventListener("mousedown", closeOnOutside);
     document.documentElement.dataset.webMenu = "1";
-  });
-  onCleanup(() => {
-    if (!web) return;
-    document.removeEventListener("mousedown", closeOnOutside);
-    delete document.documentElement.dataset.webMenu;
+    return () => {
+      if (!web) return;
+      document.removeEventListener("mousedown", closeOnOutside);
+      delete document.documentElement.dataset.webMenu;
+    };
   });
 
   return (
@@ -137,8 +137,7 @@ export function WebMenuBar(props: { menus: () => MenuColumn[]; appName: string }
         <For each={props.menus()}>
           {(col, ci) => (
             <div
-              class="menu-col"
-              classList={{ open: open() === ci() }}
+              class={["menu-col", { open: open() === ci() }]}
               onMouseEnter={() => { if (open() !== null) setOpen(ci()); }}
             >
               <button

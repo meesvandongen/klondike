@@ -47,8 +47,7 @@ export const SuitShape: Component<{
   const Shape = () => SHAPES[props.suit]() as any;
   return (
     <svg
-      class={props.class}
-      classList={{ rotated: !!props.rotated }}
+      class={[props.class, { rotated: !!props.rotated }]}
       viewBox="0 0 100 100"
       preserveAspectRatio="xMidYMid meet"
       fill={suitColor(props.suit)}

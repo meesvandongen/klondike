@@ -1,4 +1,5 @@
-import type { Component, JSX } from "solid-js";
+import type { Component } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { Show } from "solid-js";
 import type { Card as CardModel } from "./types";
 import { SuitShape, suitColorClass } from "./SuitShape";
@@ -86,8 +87,7 @@ export const Card: Component<CardProps> = (props) => {
 
   return (
     <div
-      class="card"
-      classList={classList()}
+      class={["card", classList()]}
       style={style()}
       data-card-id={props.card.id}
       data-pile={props.pile}

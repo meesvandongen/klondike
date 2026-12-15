@@ -6,9 +6,8 @@
  * highlighted (legal) card to play it. AI seats act on a short timer
  * so the table feels turn-by-turn rather than instant.
  */
-import { render } from "solid-js/web";
-import { createSignal, createMemo, For, Show, onMount, onCleanup } from "solid-js";
-import { createStore, produce } from "solid-js/store";
+import { render } from "@solidjs/web";
+import { createSignal, createMemo, For, Show, createStore, reconcile, onSettled } from "solid-js";
 
 import type { Card as CardModel } from "../shared/types";
 import { Card } from "../shared/Card";
@@ -74,7 +73,7 @@ function App() {
       if (state.phase !== "play" || seat === 0) return;
       if (H.isTrickPendingClear(state)) return;
       const card = AI.pickPlay(state, seat, opts.difficulty);
-      setState(produce((s) => { H.playCard(s, seat, card); }));
+      setState((s) => { H.playCard(s, seat, card); });
       afterPlay();
     }, delay) as unknown as number;
   }
@@ -86,7 +85,7 @@ function App() {
       // If the hand just ended, the engine has already flipped phase.
       if (state.phase === "between") { showHandSummary(); return; }
       if (state.phase === "done") { showGameOver(); return; }
-      setState(produce((s) => { H.clearCompletedTrick(s); }));
+      setState((s) => { H.clearCompletedTrick(s); });
       if (state.currentPlayer === 0) return;
       scheduleAi(450);
     }, 1000) as unknown as number;
@@ -120,14 +119,14 @@ function App() {
   function commitPassFlow() {
     const south = state.pending[0];
     if (!south || south.length !== 3) return;
-    setState(produce((s) => {
+    setState((s) => {
       // Fill AI selections.
       for (let seat = 1; seat < 4; seat++) {
         const picks = AI.pickPass(s.hands[seat], opts.difficulty);
         H.setPending(s, seat, picks);
       }
       H.commitPass(s);
-    }));
+    });
     if (state.currentPlayer !== 0) scheduleAi();
   }
 
@@ -170,7 +169,7 @@ function App() {
           label: "Continue", primary: true,
           onClick: () => {
             modalClose();
-            setState(produce((s) => H.nextHand(s)));
+            setState((s) => { H.nextHand(s); });
             if (state.phase === "play" && state.currentPlayer !== 0) scheduleAi();
           },
         },
@@ -228,13 +227,13 @@ function App() {
     if (state.moves > 0 && !state.finishedAt) {
       Stats.record(GAME_ID, { won: false });
     }
-    setState(H.newState({ targetScore: opts.targetScore }));
+    setState(reconcile(H.newState({ targetScore: opts.targetScore })));
     if (state.phase === "play" && state.currentPlayer !== 0) scheduleAi();
   }
 
   function undoMove() {
     clearAiTimer();
-    setState(produce((s) => H.undo(s)));
+    setState((s) => { H.undo(s); });
     if (state.phase === "play" && state.currentPlayer !== 0) scheduleAi();
   }
 
@@ -243,13 +242,13 @@ function App() {
   function onCardClick(card: CardModel) {
     if (state.finishedAt) return;
     if (state.phase === "pass") {
-      setState(produce((s) => { H.togglePassSelection(s, card); }));
+      setState((s) => { H.togglePassSelection(s, card); });
       return;
     }
     if (state.phase !== "play") return;
     if (state.currentPlayer !== 0) return;
     if (!H.isLegalPlay(state, 0, card)) return;
-    setState(produce((s) => { H.playCard(s, 0, card, { pushUndo: true }); }));
+    setState((s) => { H.playCard(s, 0, card, { pushUndo: true }); });
     afterPlay();
   }
 
@@ -381,7 +380,7 @@ function App() {
 
   /* ---- Boot ---- */
 
-  onMount(() => {
+  onSettled(() => {
     registerMany({
       "new-game": () => newGame(),
       "restart": () => newGame(),
@@ -412,17 +411,17 @@ function App() {
     if (state.phase === "play" && state.currentPlayer !== 0) scheduleAi();
   });
 
-  onCleanup(() => clearAiTimer());
+  onSettled(() => () => clearAiTimer());
 
   /* ---- Derived view data ---- */
 
   const cardW = createMemo(() => cssVarPx("--card-w"));
   const cardH = createMemo(() => cssVarPx("--card-h"));
   const [zoomKey, setZoomKey] = createSignal(0);
-  onMount(() => {
+  onSettled(() => {
     const obs = new MutationObserver(() => setZoomKey((k) => k + 1));
     obs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-zoom"] });
-    onCleanup(() => obs.disconnect());
+    return () => obs.disconnect();
   });
   const w = () => { zoomKey(); return cardW(); };
   const h = () => { zoomKey(); return cardH(); };
@@ -431,7 +430,7 @@ function App() {
 
   let boardRef: HTMLDivElement | undefined;
   const [boardSize, setBoardSize] = createSignal({ w: 1100, h: 800 });
-  onMount(() => {
+  onSettled(() => {
     if (!boardRef) return;
     const measure = () => {
       const w = boardRef!.clientWidth;
@@ -444,7 +443,7 @@ function App() {
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(boardRef);
-    onCleanup(() => ro.disconnect());
+    return () => ro.disconnect();
   });
 
   /** Width available for the horizontal hands (north + south). The
@@ -504,8 +503,7 @@ function App() {
             const illegal = props.selectable && props.legalIds !== null && !isLegal;
             return (
               <div
-                class="card-wrap"
-                classList={{ illegal }}
+                class={["card-wrap", { illegal }]}
                 style={`position:absolute; top:0; left:${left()}px;`}
               >
                 <Card
@@ -593,7 +591,7 @@ function App() {
             legalIds={null}
             isSouth={false}
           />
-          <div class="seat-label" classList={{ "tag-current": state.currentPlayer === 2 && state.phase === "play" }}>
+          <div class={["seat-label", { "tag-current": state.currentPlayer === 2 && state.phase === "play" }]}>
             North · {state.totals[2]}
           </div>
         </div>
@@ -601,7 +599,7 @@ function App() {
         {/* West seat */}
         <div class="seat seat-west">
           <VerticalHand seat={1} count={state.hands[1].length} slotHeight={verticalSlotHeight()} />
-          <div class="seat-label" classList={{ "tag-current": state.currentPlayer === 1 && state.phase === "play" }}>
+          <div class={["seat-label", { "tag-current": state.currentPlayer === 1 && state.phase === "play" }]}>
             West · {state.totals[1]}
           </div>
         </div>
@@ -653,7 +651,7 @@ function App() {
         {/* East seat */}
         <div class="seat seat-east">
           <VerticalHand seat={3} count={state.hands[3].length} slotHeight={verticalSlotHeight()} />
-          <div class="seat-label" classList={{ "tag-current": state.currentPlayer === 3 && state.phase === "play" }}>
+          <div class={["seat-label", { "tag-current": state.currentPlayer === 3 && state.phase === "play" }]}>
             East · {state.totals[3]}
           </div>
         </div>
@@ -673,7 +671,7 @@ function App() {
             legalIds={southLegal()}
             isSouth={true}
           />
-          <div class="seat-label" classList={{ "tag-current": state.currentPlayer === 0 && state.phase === "play" }}>
+          <div class={["seat-label", { "tag-current": state.currentPlayer === 0 && state.phase === "play" }]}>
             You · {state.totals[0]} · pass {passDirText()}
           </div>
         </div>

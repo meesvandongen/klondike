@@ -1,7 +1,6 @@
 /* ---------- TriPeaks main wiring (SolidJS) ---------- */
-import { render } from "solid-js/web";
-import { createSignal, createMemo, For, Show, onMount, onCleanup } from "solid-js";
-import { createStore, produce } from "solid-js/store";
+import { render } from "@solidjs/web";
+import { createSignal, createMemo, For, Show, createStore, reconcile, onSettled } from "solid-js";
 
 import { Card } from "../shared/Card";
 import { ModalRoot, show as modalShow, close as modalClose } from "../shared/Modal";
@@ -46,19 +45,19 @@ function App() {
 
   function doRemoveTableau(i: number): boolean {
     let ok = false;
-    setState(produce((s) => { ok = T.removeTableau(s, i); }));
+    setState((s) => { ok = T.removeTableau(s, i); });
     return ok;
   }
 
   function doDealStock(): boolean {
     let ok = false;
-    setState(produce((s) => { ok = T.dealFromStock(s); }));
+    setState((s) => { ok = T.dealFromStock(s); });
     return ok;
   }
 
   function undo(): boolean {
     let ok = false;
-    setState(produce((s) => { ok = T.undo(s); }));
+    setState((s) => { ok = T.undo(s); });
     return ok;
   }
 
@@ -77,10 +76,10 @@ function App() {
   function maybeEndCheck() {
     if (state.finishedAt) return;
     if (T.isWon(state)) {
-      setState(produce((s) => {
+      setState((s) => {
         s.finishedAt = Date.now();
         s.score += 1000;
-      }));
+      });
       const timeSec = Math.floor((state.finishedAt! - state.startedAt) / 1000);
       Stats.record(GAME_ID, { won: true, timeSec, score: state.score });
       modalShow({
@@ -103,7 +102,7 @@ function App() {
         ],
       });
     } else if (noMovesLeft()) {
-      setState("finishedAt", Date.now());
+      setState((s) => { s.finishedAt = Date.now(); });
       const timeSec = Math.floor((state.finishedAt! - state.startedAt) / 1000);
       const remaining = T.tableauRemaining(state);
       Stats.record(GAME_ID, { won: false, score: state.score });
@@ -147,7 +146,7 @@ function App() {
     if (state.moves > 0 && !state.finishedAt) {
       Stats.record(GAME_ID, { won: false, score: state.score });
     }
-    setState(T.newState(rulesForDifficulty(difficulty())));
+    setState(reconcile(T.newState(rulesForDifficulty(difficulty()))));
   }
 
   /* ---- Click interaction ---- */
@@ -277,7 +276,7 @@ function App() {
 
   let boardRef: HTMLDivElement | undefined;
 
-  onMount(() => {
+  onSettled(() => {
     registerMany({
       "new-game": () => newGame(),
       "restart": () => newGame(),
@@ -307,17 +306,17 @@ function App() {
     });
 
     boardRef!.addEventListener("pointerdown", onPointerDown);
-    onCleanup(() => boardRef!.removeEventListener("pointerdown", onPointerDown));
+    return () => boardRef!.removeEventListener("pointerdown", onPointerDown);
   });
 
   /* ---- View ---- */
 
   // Recompute layout when zoom changes.
   const [zoomKey, setZoomKey] = createSignal(0);
-  onMount(() => {
+  onSettled(() => {
     const obs = new MutationObserver(() => setZoomKey((k) => k + 1));
     obs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-zoom"] });
-    onCleanup(() => obs.disconnect());
+    return () => obs.disconnect();
   });
 
   const cardW = createMemo(() => { zoomKey(); return cssVarPx("--card-w"); });

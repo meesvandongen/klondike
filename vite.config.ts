@@ -1,5 +1,5 @@
 import { defineConfig, lazyPlugins } from "vite-plus";
-import solid from "vite-plugin-solid";
+import solid from "@solidjs/vite-plugin";
 import { resolve } from "node:path";
 
 const root = resolve(__dirname, "src");

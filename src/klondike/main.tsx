@@ -1,7 +1,6 @@
 /* ---------- Klondike main wiring (SolidJS) ---------- */
-import { render } from "solid-js/web";
-import { createSignal, createMemo, For, Show, onMount, onCleanup } from "solid-js";
-import { createStore, produce } from "solid-js/store";
+import { render } from "@solidjs/web";
+import { createSignal, createMemo, For, Show, createStore, reconcile, onSettled } from "solid-js";
 
 import type { Card as CardModel, MoveSource, MoveDest, Pickup } from "../shared/types";
 import { Card } from "../shared/Card";
@@ -51,25 +50,25 @@ function App() {
 
   function dealStock(): boolean {
     let ok = false;
-    setState(produce((s) => { ok = K.dealFromStock(s); }));
+    setState((s) => { ok = K.dealFromStock(s); });
     return ok;
   }
 
   function tryMove(src: MoveSource, dst: MoveDest): boolean {
     let ok = false;
-    setState(produce((s) => { ok = K.move(s, src, dst); }));
+    setState((s) => { ok = K.move(s, src, dst); });
     return ok;
   }
 
   function tryAutoMove(src: MoveSource): boolean {
     let ok = false;
-    setState(produce((s) => { ok = K.autoMove(s, src); }));
+    setState((s) => { ok = K.autoMove(s, src); });
     return ok;
   }
 
   function undo(): boolean {
     let ok = false;
-    setState(produce((s) => { ok = K.undo(s); }));
+    setState((s) => { ok = K.undo(s); });
     return ok;
   }
 
@@ -77,7 +76,7 @@ function App() {
 
   function maybeWinCheck() {
     if (!K.isWon(state) || state.finishedAt) return;
-    setState("finishedAt", Date.now());
+    setState((s) => { s.finishedAt = Date.now(); });
     const timeSec = Math.floor((state.finishedAt! - state.startedAt) / 1000);
     Stats.record(GAME_ID, { won: true, timeSec, score: state.score });
     modalShow({
@@ -112,7 +111,7 @@ function App() {
         return;
       }
       let moved = false;
-      setState(produce((s) => { moved = K.safeAutoStep(s); }));
+      setState((s) => { moved = K.safeAutoStep(s); });
       if (moved) {
         setTimeout(tick, 80);
       } else {
@@ -168,14 +167,14 @@ function App() {
     if (d === "hard") {
       overlayShow("Dealing…");
       await new Promise((r) => setTimeout(r, 30));
-      setState(K.newState({ draw: drawMode() }));
+      setState(reconcile(K.newState({ draw: drawMode() })));
     } else {
       overlayShow(d === "easy" ? "Dealing a winnable game…" : "Dealing…");
       await new Promise((r) => setTimeout(r, 30));
       const result = d === "easy"
         ? findSolvableState({ draw: drawMode() })
         : findSolvableState({ draw: drawMode(), totalBudgetMs: 800, perAttemptMs: 300 });
-      setState(result.state);
+      setState(reconcile(result.state));
     }
     setDealing(false);
     overlayHide();
@@ -354,7 +353,7 @@ function App() {
 
   let boardRef: HTMLDivElement | undefined;
 
-  onMount(() => {
+  onSettled(() => {
     registerMany({
       "new-game": () => newGame(),
       "restart": () => newGame(),
@@ -411,10 +410,10 @@ function App() {
       onAfter: runAutoPlay,
     });
     dragMgr.attach();
-    onCleanup(() => dragMgr.destroy());
 
     // initial deal
     newGame();
+    return () => dragMgr.destroy();
   });
 
   /* ---- View ---- */
@@ -425,10 +424,10 @@ function App() {
   // Recompute fan offsets when zoom changes.
   // Subscribe to a 'zoom' attribute on <html> via Solid's reactivity.
   const [zoomKey, setZoomKey] = createSignal(0);
-  onMount(() => {
+  onSettled(() => {
     const obs = new MutationObserver(() => setZoomKey((k) => k + 1));
     obs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-zoom"] });
-    onCleanup(() => obs.disconnect());
+    return () => obs.disconnect();
   });
   const fanUp = () => { zoomKey(); return fanUpPx(); };
   const fanDown = () => { zoomKey(); return fanDownPx(); };

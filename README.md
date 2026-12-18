@@ -47,7 +47,8 @@ rules with the web client. No browser, web server or WebView is needed.
 
 On Linux, Lynxtron only runs windowless. The Lynx bundle sends board updates
 to a native Tk window and processes its input. Install Python 3 and Tk
-(`python3-tk` on Debian or Ubuntu) and use an X11 or XWayland session.
+and the EGL graphics libraries. Use an X11 or XWayland session. On Debian or Ubuntu run
+`sudo apt install python3-tk libegl1 libegl-mesa0 libgles2 libgl1-mesa-dri`.
 Run `SOLITAIRE_SMOKE=1 pnpm run desktop` for a headless startup and input test.
 
 Use Node 26 and the pnpm version pinned in package.json via Corepack.

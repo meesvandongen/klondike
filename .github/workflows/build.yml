@@ -95,6 +95,14 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      - name: Check Linux windowless runtime and input bridge
+        env:
+          SOLITAIRE_SMOKE: "1"
+        run: |
+          for game in klondike freecell spider tripeaks pyramid hearts; do
+            GAME=$game pnpm run desktop
+          done
+
       - run: pnpm run lint
 
       - run: pnpm run build

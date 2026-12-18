@@ -45,6 +45,11 @@ The Lynxtron main process opens a LynxWindow with a ReactLynx bundle. The deskto
 renderer uses Lynx views and text directly. Each game shares its TypeScript
 rules with the web client. No browser, web server or WebView is needed.
 
+On Linux, Lynxtron only runs windowless. The Lynx bundle sends board updates
+to a native Tk window and processes its input. Install Python 3 and Tk
+(`python3-tk` on Debian or Ubuntu) and use an X11 or XWayland session.
+Run `SOLITAIRE_SMOKE=1 pnpm run desktop` for a headless startup and input test.
+
 Use Node 26 and the pnpm version pinned in package.json via Corepack.
 
 ```sh

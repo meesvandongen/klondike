@@ -8,6 +8,7 @@ import * as hearts from "../src/hearts/game";
 import { pickPass, pickPlay } from "../src/hearts/ai";
 import { game, windowOptions } from "./output/game.json";
 import "./table.css";
+import { useLinuxBoard } from "./linux";
 
 const rules = { klondike, freecell, spider, pyramid, tripeaks, hearts }[game];
 const suits = { H: "♥", D: "♦", S: "♠", C: "♣" };
@@ -88,7 +89,7 @@ function App() {
         {state.stock && (
           <view className="slot">
             <Card
-              card={state.stock.at(-1)}
+              card={state.stock[state.stock.length - 1]}
               label={"Deal " + state.stock.length}
               tap={() => update(rules.dealFromStock(state))}
             />
@@ -96,7 +97,7 @@ function App() {
         )}
         {state.waste &&
           slot(
-            state.waste.at(-1),
+            state.waste[state.waste.length - 1],
             "waste",
             0,
             "Waste",
@@ -104,7 +105,7 @@ function App() {
           )}
         {state.cells?.map((card, i) => slot(card, "cell", i, "Free", 0))}
         {state.foundations?.map((cards, i) =>
-          slot(cards.at(-1), "foundation", i, "Ace", cards.length - 1),
+          slot(cards[cards.length - 1], "foundation", i, "Ace", cards.length - 1),
         )}
         {game === "spider" && <text className="status">Runs cleared: {state.completed}/8</text>}
       </view>
@@ -177,19 +178,22 @@ function App() {
     update(true);
   }
 
+  const passing = state.phase === "pass";
+  const action =
+    game !== "hearts"
+      ? null
+      : passing
+        ? "Pass " + state.passDir
+        : state.phase === "between"
+          ? "Next hand"
+          : state.phase === "done"
+            ? null
+            : hearts.isTrickPendingClear(state)
+              ? "Next trick"
+              : state.currentPlayer
+                ? "Continue"
+                : null;
   function hand() {
-    const passing = state.phase === "pass";
-    const action = passing
-      ? "Pass " + state.passDir
-      : state.phase === "between"
-        ? "Next hand"
-        : state.phase === "done"
-          ? null
-          : hearts.isTrickPendingClear(state)
-            ? "Next trick"
-            : state.currentPlayer
-              ? "Continue"
-              : null;
     return (
       <>
         <view className="row">
@@ -216,12 +220,7 @@ function App() {
               <Card
                 card={card}
                 active={state.pending[0]?.some((c) => c.id === card.id)}
-                tap={() => {
-                  if (passing) return update(hearts.togglePassSelection(state, card));
-                  if (action || !hearts.playCard(state, 0, card, { pushUndo: true }))
-                    return update(false);
-                  advance();
-                }}
+                tap={() => play(card)}
               />
             </view>
           ))}
@@ -251,37 +250,57 @@ function App() {
   }
 
   const won = rules.isWon?.(state);
+  function play(card) {
+    if (passing) return update(hearts.togglePassSelection(state, card));
+    if (action || !hearts.playCard(state, 0, card, { pushUndo: true })) return update(false);
+    advance();
+  }
+  const status = won
+    ? "You won!"
+    : message ||
+      (selected
+        ? "Choose a destination"
+        : game === "hearts"
+          ? "Low score wins"
+          : game === "pyramid"
+            ? "Pair cards totaling 13 or select a king"
+            : game === "tripeaks"
+              ? "Select a card one rank above or below the waste"
+              : "Select a card and its destination, or tap twice to move automatically");
+  function restart() {
+    setState(rules.newState());
+    update(true);
+  }
+  if (__LINUX__)
+    useLinuxBoard({
+      state,
+      selected,
+      status:
+        game === "hearts" && state.phase === "done"
+          ? "Winner: " + seats[hearts.winner(state)]
+          : status,
+      action,
+      choose,
+      restart,
+      play,
+      advance,
+      hint: rules.hint ? hint : null,
+      undo: () => update(rules.undo(state)),
+      deal: () => update(rules.dealFromStock(state)),
+      remove: (index) => update(tripeaks.removeTableau(state, index)),
+    });
   return (
     <view className="table">
       <view className="bar">
         <text className="title">{windowOptions.title}</text>
-        <Button
-          label="New game"
-          tap={() => {
-            setState(rules.newState());
-            update(true);
-          }}
-        />
+        <Button label="New game" tap={restart} />
         <Button label="Undo" tap={() => update(rules.undo(state))} />
         {rules.hint && <Button label="Hint" tap={hint} />}
         <text className="status">
           {state.moves} moves {state.score != null ? " · " + state.score + " points" : ""}
         </text>
       </view>
-      <text className="status">
-        {won
-          ? "You won!"
-          : message ||
-            (selected
-              ? "Choose a destination"
-              : game === "hearts"
-                ? "Low score wins"
-                : game === "pyramid"
-                  ? "Pair cards totaling 13 or select a king"
-                  : game === "tripeaks"
-                    ? "Select a card one rank above or below the waste"
-                    : "Select a card and its destination, or tap twice to move automatically")}
-      </text>
+      <text className="status">{status}</text>
       {game === "hearts" ? (
         hand()
       ) : (

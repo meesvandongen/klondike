@@ -14,6 +14,10 @@ fs.writeFileSync(
     files: ["desktop/main.cjs", "desktop/output/game.json", "desktop/build/*.bundle"],
     mac: { target: "zip", icon: "desktop/icons/" + game + "/icon.icns" },
     win: { target: "nsis", icon: "desktop/icons/" + game + "/icon.ico" },
-    linux: { target: "dir", icon: "desktop/icons/" + game + "/icon.png" },
+    linux: {
+      extraFiles: [{ from: "desktop/linux.py", to: "linux.py" }],
+      target: "dir",
+      icon: "desktop/icons/" + game + "/icon.png",
+    },
   }),
 );

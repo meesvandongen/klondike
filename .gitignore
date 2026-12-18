@@ -6,10 +6,13 @@ npm-debug.log*
 .vscode/
 .idea/
 
-# Tauri / Rust
-src-tauri/target/
-src-tauri/gen/
+desktop/build/
+desktop/release/
+desktop/output/
 
 # Cloudflare Wrangler
 .wrangler/
 .dev.vars
+
+/electron-builder.yml
+/config.json

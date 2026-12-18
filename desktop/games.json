@@ -1,0 +1,62 @@
+{
+  "freecell": {
+    "title": "FreeCell",
+    "width": 1180,
+    "height": 900,
+    "minWidth": 980,
+    "minHeight": 740,
+    "resizable": true,
+    "fullscreen": false,
+    "appId": "com.solitairesuite.freecell"
+  },
+  "hearts": {
+    "title": "Hearts",
+    "width": 1180,
+    "height": 860,
+    "minWidth": 980,
+    "minHeight": 720,
+    "resizable": true,
+    "fullscreen": false,
+    "appId": "com.solitairesuite.hearts"
+  },
+  "klondike": {
+    "title": "Klondike",
+    "width": 1100,
+    "height": 880,
+    "minWidth": 880,
+    "minHeight": 720,
+    "resizable": true,
+    "fullscreen": false,
+    "appId": "com.solitairesuite.klondike"
+  },
+  "pyramid": {
+    "title": "Pyramid",
+    "width": 1024,
+    "height": 800,
+    "minWidth": 880,
+    "minHeight": 680,
+    "resizable": true,
+    "fullscreen": false,
+    "appId": "com.solitairesuite.pyramid"
+  },
+  "spider": {
+    "title": "Spider",
+    "width": 1280,
+    "height": 920,
+    "minWidth": 1100,
+    "minHeight": 760,
+    "resizable": true,
+    "fullscreen": false,
+    "appId": "com.solitairesuite.spider"
+  },
+  "tripeaks": {
+    "title": "TriPeaks",
+    "width": 1100,
+    "height": 780,
+    "minWidth": 960,
+    "minHeight": 680,
+    "resizable": true,
+    "fullscreen": false,
+    "appId": "com.solitairesuite.tripeaks"
+  }
+}

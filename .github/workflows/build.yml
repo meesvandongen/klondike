@@ -101,6 +101,7 @@ jobs:
           path: desktop/output/updates/
           if-no-files-found: error
 
+      - run: pnpm run test:controls
       - run: pnpm run lint
 
       - run: pnpm run build

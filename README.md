@@ -65,13 +65,20 @@ In PowerShell use `$env:GAME = "spider"` before running the command.
 The bundle goes to `desktop/build` and packaged artifacts to `desktop/release`.
 The build generates electron-builder.yml for Lynxtron Builder.
 
-Select a card and then its destination. Select the same card again to try an
-automatic move. In Pyramid select pairs totaling 13 or single kings. In TriPeaks
-select an exposed card adjacent in rank to the waste. In Hearts select three
-cards to pass and play one legal card per trick.
+In Klondike, FreeCell and Spider, click for an automatic move or drag a
+card or run to its destination. In Pyramid select pairs totaling 13 or single
+kings. In TriPeaks select an exposed card adjacent in rank to the waste.
+In Hearts select three cards to pass and play one legal card per trick.
 
-The desktop interface uses default game settings and click controls. Dragging,
-keyboard shortcuts, statistics and the options dialogs remain web features.
+Open **Menu** for options, statistics and help. Each game saves its own
+settings and records locally. Saving a different difficulty, draw count or
+Hearts target deals a new game. Zoom is limited by the available card spacing.
+
+Use F2 to deal, Ctrl+Z to undo, H for a hint where available and F1 for help.
+Ctrl+A toggles safe auto-play in Klondike and FreeCell. Ctrl+=, Ctrl+- and
+Ctrl+0 adjust or reset card size. Use Command on macOS. Escape closes the
+menu without saving. Run `pnpm run test:controls` to check the desktop rules
+and drop targets.
 
 Run `pnpm run dev` for the web client.
 

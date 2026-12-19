@@ -31,7 +31,7 @@ background = lru_cache(maxsize=1)(load_image)
 
 
 def draw(event=None):
-    if not board:
+    if not board or press:
         return
     width, height = canvas.winfo_width(), canvas.winfo_height()
     if min(width, height) < 2:
@@ -53,6 +53,8 @@ def draw(event=None):
         w, h = round(item["w"] * scale), round(item["h"] * scale)
         action = item.get("id")
         tags = () if action is None else (f"tap{action}",)
+        if item.get("timer"):
+            tags = ("timer",)
         if "art" in item:
             image = sprite(item["art"], w, h)
             visible.append(image)
@@ -69,10 +71,66 @@ def target(event):
                 return tag[3:]
 
 
-def click(event):
+press = None
+
+
+def start(event):
+    global press
     action = target(event)
-    if action is not None:
+    if action is None:
+        return
+    run = next((layer["run"] for layer in board["layers"]
+                if layer.get("id") == int(action) and "run" in layer), [])
+    press = (event.x, event.y, action, run, [])
+
+
+def move(event):
+    if not press:
+        return
+    x, y, _, run, sprites = press
+    dx, dy = event.x-x, event.y-y
+    if not sprites and abs(dx)+abs(dy) > 5:
+        for action in run:
+            for item in canvas.find_withtag(f"tap{action}"):
+                sprites.append((item, *canvas.coords(item)))
+                canvas.tag_raise(item)
+    for item, left, top in sprites:
+        canvas.coords(item, left+dx, top+dy)
+
+
+def release(event):
+    global press
+    if not press:
+        return
+    move(event)
+    x, y, action, run, sprites = press
+    press = None
+    if sprites:
+        for item, _, _ in sprites:
+            canvas.itemconfigure(item, state="hidden")
+        dest = target(event)
+        if dest is not None and int(dest) not in run:
+            print("drop", action, dest, flush=True)
+    elif target(event) == action:
         print(action, flush=True)
+    draw()
+
+
+def keyboard(event):
+    global press
+    if event.keysym == "Escape":
+        press = None
+        draw()
+    if press:
+        return
+    if event.state & 4:
+        keys = {"z":"undo", "a":"auto", "plus":"in", "equal":"in", "minus":"out",
+                "0":"reset", "comma":"options", "i":"stats", "kp_add":"in", "kp_subtract":"out"}
+    else:
+        keys = {"f2":"new", "h":"hint", "escape":"close", "return":"save", "f1":"help"}
+    command = keys.get(event.keysym.lower())
+    if command:
+        print(command, flush=True)
 
 
 def hover(event):
@@ -88,7 +146,16 @@ def receive(fd, mask):
     pending += chunk
     while b"\n" in pending:
         line, pending = pending.split(b"\n", 1)
-        board = json.loads(line)
+        incoming = json.loads(line)
+        if board and len(incoming["layers"]) == len(board["layers"]):
+            # A clock tick should not repaint the deck or interrupt a drag.
+            changes = [new for old, new in zip(board["layers"], incoming["layers"]) if old != new]
+            if all(item.get("timer") for item in changes):
+                for item in changes:
+                    canvas.itemconfigure("timer", text=item["text"])
+                board = incoming
+                continue
+        board = incoming
         draw()
 
 
@@ -103,7 +170,10 @@ def resize(event):
 
 
 canvas.bind("<Configure>", resize)
-canvas.bind("<Button-1>", click)
+canvas.bind("<Button-1>", start)
+canvas.bind("<B1-Motion>", move)
+canvas.bind("<ButtonRelease-1>", release)
+root.bind("<KeyPress>", keyboard)
 canvas.bind("<Motion>", hover)
 root.createfilehandler(sys.stdin.fileno(), tk.READABLE, receive)
 root.mainloop()

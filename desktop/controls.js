@@ -1,0 +1,88 @@
+import { findSolvableState } from "../src/klondike/solver";
+
+export const levels = ["easy", "medium", "hard"];
+export const descriptions = {
+  klondike: ["Search for a winnable deal", "Shorter search for a winnable deal", "Random deal"],
+  freecell: ["Four free cells", "Two free cells", "One free cell"],
+  spider: ["One suit", "Two suits", "Four suits"],
+  pyramid: ["Three redeals", "One redeal", "No redeals"],
+  tripeaks: [
+    "All cards visible · Ace wraps to King",
+    "Covered cards · Ace wraps to King",
+    "Covered cards · No wrapping",
+  ],
+  hearts: ["Relaxed opponents", "Standard opponents", "Expert opponents"],
+};
+export const help = {
+  klondike: "Build down in alternating colors. Only kings fill empty columns.",
+  freecell: "Build down in alternating colors. Spare cells let you move longer runs.",
+  spider: "Build down by rank. Complete a same-suit run from king to ace to remove it.",
+  pyramid: "Pair exposed cards totaling 13. Remove kings alone. Aces count as one.",
+  tripeaks: "Clear exposed cards one rank above or below the waste. Draw when stuck.",
+  hearts: "Follow suit. Avoid hearts and the queen of spades. Lowest score wins.",
+};
+
+// Do not let enlarged cards cover adjacent columns or controls.
+export function maxZoom(game) {
+  return { spider: 107, tripeaks: 109, pyramid: 114, hearts: 115 }[game] || 118;
+}
+export function profile(game, data = {}) {
+  const count = (n) => (Number.isSafeInteger(n) && n > 0 ? n : 0);
+  return {
+    difficulty: levels.includes(data.difficulty)
+      ? data.difficulty
+      : game === "hearts"
+        ? "medium"
+        : "easy",
+    draw: data.draw === 3 ? 3 : 1,
+    targetScore: data.targetScore === 50 ? 50 : 100,
+    auto: data.auto !== false,
+    zoom:
+      Number.isInteger(data.zoom) && data.zoom >= 70 && data.zoom <= maxZoom(game)
+        ? data.zoom
+        : 100,
+    played: count(data.played),
+    wins: count(data.wins),
+    best: count(data.best),
+    high: count(data.high),
+  };
+}
+
+export function dealGame(game, rules, options) {
+  const level = levels.indexOf(options.difficulty);
+  const { draw, targetScore } = options;
+  if (game === "klondike" && level < 2) {
+    const budget = level ? { totalBudgetMs: 800, perAttemptMs: 300 } : {};
+    const deal = findSolvableState({ draw, ...budget });
+    deal.state.startedAt = Date.now();
+    return deal.state;
+  }
+  return rules.newState({
+    draw,
+    targetScore,
+    numCells: [4, 2, 1][level],
+    suits: [1, 2, 4][level],
+    maxCycles: [3, 1, 0][level],
+    wrap: level < 2,
+    allFaceUp: level === 0,
+  });
+}
+
+export function clock(seconds) {
+  return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+}
+
+export function dropTarget(layers, source, x, y) {
+  for (let i = layers.length - 1; i >= 0; i--) {
+    const layer = layers[i];
+    if (
+      layer.ref &&
+      !source.run.includes(layer.id) &&
+      x >= layer.x &&
+      x <= layer.x + layer.w &&
+      y >= layer.y &&
+      y <= layer.y + layer.h
+    )
+      return layer.id;
+  }
+}

@@ -1,8 +1,8 @@
 // Both native hosts draw the same ordered layers on a 900 × 700 table.
-import { game, windowOptions } from "./output/game.json";
 import { rowColOf } from "../src/pyramid/game";
 import { LAYOUT, isAvailable } from "../src/tripeaks/game";
 
+import { levels, descriptions, help, clock } from "./controls";
 const cream = "#fff8e6",
   gold = "#f4ca83",
   muted = "#b1cbd9";
@@ -33,7 +33,7 @@ export function buildBoard(model) {
   function text(value, x, y, w, size, color = cream, id = null) {
     layers.push({ text: String(value), x, y, w, h: size + 8, size, color, id });
   }
-  const title = windowOptions.title;
+  const { game, title } = model;
   image("mark", 27, 14, 43, 39);
   image(title, 76, 15, 150, 40);
   const newGame = bind(restart);
@@ -45,23 +45,162 @@ export function buildBoard(model) {
     text(label, x + pad, y + 7, w - pad - 4, 13, primary ? "#12273c" : cream, id);
   }
   button("New game", "deal", 754, newGame, true);
-  button("Undo", "undo", 658, bind(undo));
-  if (hint) button("Hint", "hint", 562, bind(hint));
+  if (!model.page) button("Undo", "undo", 658, bind(undo));
+  if (!model.page && hint) button("Hint", "hint", 562, bind(hint));
 
   function metric(label, value, x) {
     text(label, x, 13, 86, 10, muted);
     text(value, x, 29, 86, 18, gold);
   }
-  metric("MOVES", s.moves, game === "spider" ? 232 : 310);
-  if (s.score != null) metric("SCORE", s.score, 404);
-  if (game === "spider") metric("RUNS", s.completed + " / 8", 318);
+  metric("MOVES", s.moves, 320);
+  if (game !== "spider" && s.score != null) metric("SCORE", s.score, 404);
+  if (game === "spider") metric("RUNS", s.completed + " / 8", 394);
   if (game === "hearts") metric("HAND", s.handNum + 1, 404);
 
+  const { options, page, command, change, draft } = model;
+  const auto = game === "klondike" || game === "freecell";
+  metric("TIME", clock(model.seconds), 478);
+  layers[layers.length - 1].timer = true;
+  button(
+    page ? "Close" : "Menu",
+    null,
+    236,
+    bind(() => command(page ? "close" : "options")),
+  );
+  if (page) {
+    const tab = (name, label, x) =>
+      button(
+        label,
+        null,
+        x,
+        bind(() => command(name)),
+        page === name,
+        112,
+      );
+    tab("options", "Options", 252);
+    tab("stats", "Statistics", 392);
+    tab("help", "Help", 532);
+    const line = (value, y, color = cream, size = 16) => text(value, 40, y, 820, size, color);
+    if (page === "options") {
+      line("DIFFICULTY", 184, muted, 12);
+      levels.forEach((value, i) =>
+        button(
+          ["Easy", "Medium", "Hard"][i],
+          null,
+          259 + i * 132,
+          bind(() => change({ difficulty: value })),
+          value === draft.difficulty,
+          218,
+        ),
+      );
+      line(descriptions[game][levels.indexOf(draft.difficulty)], 268, gold);
+      if (game === "klondike")
+        button(
+          "Draw " + draft.draw,
+          null,
+          318,
+          bind(() => change({ draw: draft.draw === 1 ? 3 : 1 })),
+          true,
+          326,
+        );
+      if (game === "hearts")
+        button(
+          draft.targetScore + " points",
+          null,
+          391,
+          bind(() => change({ targetScore: draft.targetScore === 100 ? 50 : 100 })),
+          true,
+          326,
+        );
+      if (auto)
+        button(
+          "Auto: " + (draft.auto ? "on" : "off"),
+          null,
+          game === "klondike" ? 464 : 391,
+          bind(() => change({ auto: !draft.auto })),
+          true,
+          326,
+        );
+      line("CARD SIZE", 394, muted, 12);
+      button(
+        "−",
+        null,
+        298,
+        bind(() => command("out")),
+        false,
+        426,
+      );
+      button(
+        draft.zoom + "%",
+        null,
+        407,
+        bind(() => command("reset")),
+        false,
+        426,
+      );
+      button(
+        "+",
+        null,
+        516,
+        bind(() => command("in")),
+        false,
+        426,
+      );
+      const reset = ["difficulty", "draw", "targetScore"].some(
+        (key) => draft[key] !== options[key],
+      );
+      if (reset) line("Changing deal rules starts a new game.", 506, gold, 14);
+      button(
+        reset ? "Save & deal" : "Save",
+        null,
+        391,
+        bind(() => command("save")),
+        true,
+        550,
+      );
+    } else if (page === "stats") {
+      line("GAMES PLAYED", 208, muted, 12);
+      line(options.played, 232, gold, 30);
+      line("WINS", 310, muted, 12);
+      line(
+        options.wins +
+          "  ·  " +
+          Math.round((100 * options.wins) / Math.max(1, options.played)) +
+          "%",
+        334,
+        gold,
+        30,
+      );
+      line("FASTEST WIN", 412, muted, 12);
+      line(options.best ? clock(options.best) : "—", 436, gold, 30);
+      line("BEST SCORE", 514, muted, 12);
+      line(options.high, 538, gold, 30);
+    } else {
+      line(help[game], 218, gold);
+      if (model.draggable) {
+        line("Click for an automatic move or drag a card or run to its destination.", 268);
+        if (game !== "spider") line("Build foundations by suit from ace to king.", 304);
+      }
+      line("KEYBOARD", 370, muted, 12);
+      line(
+        "F2   New game      ·      Ctrl / ⌘ Z   Undo" + (hint ? "      ·      H   Hint" : ""),
+        412,
+      );
+      line("Ctrl / ⌘   +   −   0     Zoom in, out or reset", 454);
+      if (auto) line("Ctrl / ⌘ A   Toggle safe auto-play", 496);
+    }
+    return { board: { title, layers, newGame }, actions };
+  }
+  const cards = [];
+  const scale = options.zoom / 100;
   function card(x, y, c, empty, tap, active = false) {
     const id = bind(tap);
-    if (c || empty === "back") image("shadow", x - 4, y - 2, 88, 118);
-    if (active) image("active", x - 3, y - 3, 86, 116, id);
-    image(c ? (c.faceUp ? c.rank + c.suit : "back") : empty, x, y, 80, 110, id);
+    function sprite(name, w, h, action) {
+      image(name, x + 40 - (w * scale) / 2, y + 55 - (h * scale) / 2, w * scale, h * scale, action);
+    }
+    if (c || empty === "back") sprite("shadow", 88, 118);
+    if (active) sprite("active", 86, 116, id);
+    sprite(c ? (c.faceUp ? c.rank + c.suit : "back") : empty, 80, 110, id);
     return id;
   }
   function pile(x, y, c, empty, pile, index, cardIndex) {
@@ -69,6 +208,12 @@ export function buildBoard(model) {
     const active =
       selected?.pile === pile && selected.index === index && selected.cardIndex === cardIndex;
     card(x, y, c, empty, () => choose(ref, c), active);
+    if (model.draggable) {
+      const layer = layers[layers.length - 1];
+      cards.push(layer);
+      layer.ref = ref;
+      if (c?.faceUp) layer.run = [layer.id];
+    }
   }
   if (game === "hearts") {
     ["You", "West", "North", "East"].forEach((seat, i) => {
@@ -94,8 +239,9 @@ export function buildBoard(model) {
     const top = 97;
     if (s.stock) {
       const id = card(x, top, null, s.stock.length ? "back" : "empty", deal);
-      image("count", x + 23.5, top + 96, 33, 20, id);
-      text(s.stock.length, x + 23.5, top + 96, 33, 11, cream, id);
+      const badge = top + 55 + 55 * scale - 14;
+      image("count", x + 23.5, badge, 33, 20, id);
+      text(s.stock.length, x + 23.5, badge, 33, 11, cream, id);
       x += 96;
     }
     if (s.waste) {
@@ -157,6 +303,20 @@ export function buildBoard(model) {
       });
     }
   }
-  text(status, 30, 654, 840, 13, selected || model.emphasis ? gold : cream);
+  // A drag picks up the entire legal run, including partially covered cards.
+  for (const layer of cards) {
+    const { pile, index, cardIndex } = layer.ref;
+    if (!layer.run || pile !== "tableau") continue;
+    if (!model.validRun(s.tableau[index].slice(cardIndex))) {
+      delete layer.run;
+      continue;
+    }
+    layer.run = cards
+      .filter((c) => c.ref.pile === pile && c.ref.index === index && c.ref.cardIndex >= cardIndex)
+      .map((c) => c.id);
+  }
+  if (game === "spider") text("Score " + s.score, 775, 654, 112, 12, gold);
+  text(options.difficulty.toUpperCase(), 16, 654, 100, 11, gold);
+  text(status, 120, 654, 660, 13, selected || model.emphasis ? gold : cream);
   return { board: { title, layers, newGame }, actions };
 }

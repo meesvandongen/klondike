@@ -5,7 +5,7 @@ const { hash } = require("../desktop/updates.cjs");
 const { game } = require("../desktop/output/game.json");
 const runtime = require("../package.json").devDependencies["@lynx-js/lynxtron"];
 const target = game + "-" + process.platform;
-const inputs = [runtime, "bridge-v1"];
+const inputs = [runtime, "bridge-v2"];
 if (process.platform === "linux") {
   inputs.push(fs.readFileSync("desktop/linux.py", "utf8").replaceAll("\r\n", "\n"));
   if (fs.existsSync("desktop/art")) {

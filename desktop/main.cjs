@@ -15,7 +15,9 @@ function attachLinuxDisplay(win) {
   const { spawn, spawnSync } = require("node:child_process");
   const { createInterface } = require("node:readline");
   const script = path.join(app.isPackaged ? path.dirname(process.execPath) : __dirname, "linux.py");
-  const systemTk = spawnSync("/usr/bin/python3", ["-I", "-c", "import tkinter"]).status === 0;
+  const systemTk =
+    spawnSync("/usr/bin/python3", ["-I", "-c", "import tkinter; from PIL import ImageTk"])
+      .status === 0;
   const host = spawn(
     systemTk ? "/usr/bin/python3" : "python3",
     ["-I", script, String(windowOptions.width), String(windowOptions.height)],
@@ -26,7 +28,7 @@ function attachLinuxDisplay(win) {
   host.once("error", fail);
   host.once("exit", (code) => {
     if (code === 0) app.quit();
-    else fail("Linux display requires Python 3, Tk and a graphical session.");
+    else fail("Linux display requires Python 3, Tk, Pillow with ImageTk and a graphical session.");
   });
   host.stdin.on("error", (err) => {
     if (err.code !== "EPIPE") fail(err);
@@ -56,10 +58,10 @@ app
       if (linux) {
         let restarted = false;
         mainWindow.on("-lynx-message", (name, board) => {
-          if (name !== "board" || !board.cards.length) return;
+          if (name !== "board" || !board.layers.length) return;
           if (restarted) return finish();
           restarted = true;
-          mainWindow.sendGlobalEvent("solitaireTap", board.buttons[0][1]);
+          mainWindow.sendGlobalEvent("solitaireTap", board.newGame);
         });
       } else mainWindow.once("ready-to-show", finish);
     } else if (linux) attachLinuxDisplay(mainWindow);

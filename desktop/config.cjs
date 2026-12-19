@@ -15,9 +15,23 @@ fs.writeFileSync(
     mac: { target: "zip", icon: "desktop/icons/" + game + "/icon.icns" },
     win: { target: "nsis", icon: "desktop/icons/" + game + "/icon.ico" },
     linux: {
-      extraFiles: [{ from: "desktop/linux.py", to: "linux.py" }],
+      extraFiles: [
+        { from: "desktop/art", to: "art" },
+        { from: "desktop/output/linux-icon.png", to: "output/linux-icon.png" },
+        { from: "desktop/linux.py", to: "linux.py" },
+      ],
       target: "dir",
       icon: "desktop/icons/" + game + "/icon.png",
     },
   }),
 );
+
+// Embed the deck in the bundle so native views never depend on network access.
+fs.copyFileSync("desktop/icons/" + game + "/128x128.png", "desktop/output/linux-icon.png");
+const artwork = {};
+for (const file of fs.readdirSync("desktop/art")) {
+  if (!file.endsWith(".png")) continue;
+  artwork[file.slice(0, -4)] =
+    "data:image/png;base64," + fs.readFileSync("desktop/art/" + file, "base64");
+}
+fs.writeFileSync("desktop/output/art.json", JSON.stringify(artwork));

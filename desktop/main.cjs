@@ -2,6 +2,7 @@ const path = require("node:path");
 const { app, LynxWindow } = require("lynxtron");
 const { windowOptions } = require("./output/game.json");
 
+const { updater } = require("./updates.cjs");
 const smoke = process.env.SOLITAIRE_SMOKE === "1";
 const linux = process.platform === "linux";
 let mainWindow;
@@ -66,8 +67,64 @@ app
       } else mainWindow.once("ready-to-show", finish);
     } else if (linux) attachLinuxDisplay(mainWindow);
     if (!linux) mainWindow.show();
-    if (!mainWindow.loadFile(path.join(__dirname, "build", "main.lynx.bundle"))) {
-      fail("Could not load the Lynx game bundle");
+    const installed = path.join(__dirname, "build", "main.lynx.bundle");
+    if (smoke || !app.isPackaged) {
+      if (!mainWindow.loadFile(installed)) fail("Could not load the Lynx game bundle");
+      return;
+    }
+    let updates;
+    let selected = { path: installed };
+    try {
+      updates = updater(app.getPath("userData"), require("./output/update.json"));
+      selected = updates.select(installed);
+    } catch (error) {
+      console.warn("Update cache unavailable", error.message);
+    }
+    // Never block a deal on network access or replace a game in progress.
+    function schedule() {
+      if (!updates) return;
+      async function poll() {
+        try {
+          await updates.check();
+        } catch (error) {
+          console.warn("Could not check for updates", error.message);
+        }
+        setTimeout(poll, 30 * 60 * 1000).unref();
+      }
+      void poll();
+    }
+    if (!selected.accept) {
+      if (!mainWindow.loadFile(selected.path)) fail("Could not load the Lynx game bundle");
+      schedule();
+      return;
+    }
+    let settled = false;
+    function finish(ok) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(deadline);
+      mainWindow.off("receive-lynx-window-error", rollback);
+      if (ok) {
+        try {
+          selected.accept();
+        } catch (error) {
+          console.warn(error.message);
+        }
+      } else if (!mainWindow.loadFile(selected.fallback)) {
+        fail("Could not restore the previous game");
+      }
+      schedule();
+    }
+    const rollback = () => finish(false);
+    const deadline = setTimeout(rollback, 30000);
+    mainWindow.once("receive-lynx-window-error", rollback);
+    const ready = () => setTimeout(() => finish(true), 5000);
+    if (linux) mainWindow.once("-lynx-message", ready);
+    else mainWindow.once("ready-to-show", ready);
+    try {
+      if (!mainWindow.loadFile(selected.path)) rollback();
+    } catch {
+      rollback();
     }
   })
   .catch(fail);

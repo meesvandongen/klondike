@@ -1,14 +1,3 @@
-/* ---------- Web menu bar ----------
- *
- * Rendered only when the page is running in a browser (i.e. not
- * embedded in Tauri). It mirrors the native menu defined in
- * `src-tauri/src/lib.rs` so the web build doesn't lose access to
- * New Game, Undo, Hint, Options, etc.
- *
- * Items are dispatched through the same `fire(action)` channel
- * used by the Tauri menu listener, so individual games don't need
- * any new wiring beyond what they already register.
- */
 import { createSignal, For, Show, onSettled } from "solid-js";
 import { fire } from "./menu";
 
@@ -34,11 +23,6 @@ function isSeparator(it: MenuItem | { separator: true }): it is { separator: tru
   return (it as { separator?: true }).separator === true;
 }
 
-export function isWeb(): boolean {
-  if (typeof window === "undefined") return false;
-  return !window.__TAURI__;
-}
-
 export interface StandardMenuOpts {
   appName: string;
   /** Show Auto-Complete toggle in the Edit menu. */
@@ -53,7 +37,7 @@ export interface StandardMenuOpts {
   hasHint?: boolean;
 }
 
-/** Default suite of menus matching the native Tauri menu. */
+/** Default suite of menus for all games. */
 export function standardMenus(opts: StandardMenuOpts): MenuColumn[] {
   const edit: (MenuItem | { separator: true })[] = [
     { label: "Undo", action: "undo", shortcut: "Ctrl+Z" },
@@ -114,69 +98,60 @@ export function WebMenuBar(props: { menus: () => MenuColumn[]; appName: string }
     if (target?.closest("#web-menu-bar")) return;
     setOpen(null);
   }
-  // Only attach web-only behavior when actually running in a browser.
-  // Inside Tauri the native menu replaces the web menu, and applying the
-  // `data-web-menu` attribute would push the board down by 28px under
-  // an invisible menu bar.
-  const web = isWeb();
   onSettled(() => {
-    if (!web) return;
     document.addEventListener("mousedown", closeOnOutside);
     document.documentElement.dataset.webMenu = "1";
     return () => {
-      if (!web) return;
       document.removeEventListener("mousedown", closeOnOutside);
       delete document.documentElement.dataset.webMenu;
     };
   });
 
   return (
-    <Show when={isWeb()}>
-      <div id="web-menu-bar">
-        <a class="menu-brand" href="../index.html">{props.appName}</a>
-        <For each={props.menus()}>
-          {(col, ci) => (
-            <div
-              class={["menu-col", { open: open() === ci() }]}
-              onMouseEnter={() => { if (open() !== null) setOpen(ci()); }}
+    <div id="web-menu-bar">
+      <a class="menu-brand" href="../index.html">{props.appName}</a>
+      <For each={props.menus()}>
+        {(col, ci) => (
+          <div
+            class={["menu-col", { open: open() === ci() }]}
+            onMouseEnter={() => { if (open() !== null) setOpen(ci()); }}
+          >
+            <button
+              class="menu-col-btn"
+              onClick={(e) => {
+                e.stopPropagation();
+                setOpen(open() === ci() ? null : ci());
+              }}
             >
-              <button
-                class="menu-col-btn"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setOpen(open() === ci() ? null : ci());
-                }}
-              >
-                {col.label}
-              </button>
-              <Show when={open() === ci()}>
-                <div class="menu-dropdown">
-                  <For each={col.items}>
-                    {(it) => isSeparator(it) ? (
-                      <div class="menu-sep" />
-                    ) : (
-                      <button
-                        class="menu-item"
-                        disabled={it.disabled}
-                        onClick={() => {
-                          setOpen(null);
-                          if (it.action) fire(it.action);
-                        }}
-                      >
-                        <span class="menu-check">{it.checked ? "✓" : ""}</span>
-                        <span class="menu-label">{it.label}</span>
-                        <Show when={it.shortcut}>
-                          <span class="menu-shortcut">{it.shortcut}</span>
-                        </Show>
-                      </button>
-                    )}
-                  </For>
-                </div>
-              </Show>
-            </div>
-          )}
-        </For>
-      </div>
-    </Show>
+              {col.label}
+            </button>
+            <Show when={open() === ci()}>
+              <div class="menu-dropdown">
+                <For each={col.items}>
+                  {(it) => isSeparator(it) ? (
+                    <div class="menu-sep" />
+                  ) : (
+                    <button
+                      class="menu-item"
+                      disabled={it.disabled}
+                      onClick={() => {
+                        setOpen(null);
+                        if (it.action) fire(it.action);
+                      }}
+                    >
+                      <span class="menu-check">{it.checked ? "✓" : ""}</span>
+                      <span class="menu-label">{it.label}</span>
+                      <Show when={it.shortcut}>
+                        <span class="menu-shortcut">{it.shortcut}</span>
+                      </Show>
+                    </button>
+                  )}
+                </For>
+              </div>
+            </Show>
+          </div>
+        )}
+      </For>
+    </div>
   );
 }

@@ -8,7 +8,7 @@ import { Overlay } from "../shared/Overlay";
 import { StatusBar } from "../shared/Status";
 import { useNow } from "../shared/timer";
 import { formatTime, cssVarPx } from "../shared/utils";
-import { registerMany, wire as wireMenu } from "../shared/menu";
+import { registerMany } from "../shared/menu";
 import { bind as bindHotkeys } from "../shared/hotkeys";
 import { applyInitial as applyInitialZoom, install as installZoom } from "../shared/zoom";
 import * as Options from "../shared/options";
@@ -335,7 +335,6 @@ function App() {
       onChange: (z) => { opts.zoom = z; persistOptions(); },
     });
 
-    wireMenu();
 
     bindHotkeys({
       "F2": "new-game",

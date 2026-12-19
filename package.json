@@ -1,7 +1,7 @@
 {
   "name": "solitaire-suite",
   "version": "1.0.0",
-  "description": "Klondike, FreeCell, Spider, TriPeaks and Pyramid built with Tauri + SolidJS",
+  "description": "Solitaire Suite for Lynxtron and the web",
   "author": "Solitaire",
   "license": "MIT",
   "type": "module",
@@ -11,35 +11,27 @@
     "preview": "vp preview",
     "typecheck": "tsc --noEmit",
     "lint": "vp lint",
-    "tauri": "tauri",
-    "tauri:dev": "tauri dev",
-    "tauri:dev:freecell": "tauri dev --config src-tauri/tauri.freecell.conf.json",
-    "tauri:dev:spider": "tauri dev --config src-tauri/tauri.spider.conf.json",
-    "tauri:dev:tripeaks": "tauri dev --config src-tauri/tauri.tripeaks.conf.json",
-    "tauri:dev:pyramid": "tauri dev --config src-tauri/tauri.pyramid.conf.json",
-    "tauri:dev:hearts": "tauri dev --config src-tauri/tauri.hearts.conf.json",
-    "tauri:build": "tauri build",
-    "tauri:build:freecell": "tauri build --config src-tauri/tauri.freecell.conf.json",
-    "tauri:build:spider": "tauri build --config src-tauri/tauri.spider.conf.json",
-    "tauri:build:tripeaks": "tauri build --config src-tauri/tauri.tripeaks.conf.json",
-    "tauri:build:pyramid": "tauri build --config src-tauri/tauri.pyramid.conf.json",
-    "tauri:build:hearts": "tauri build --config src-tauri/tauri.hearts.conf.json",
     "cf:deploy": "wrangler deploy",
-    "cf:preview": "wrangler dev"
+    "cf:preview": "wrangler dev",
+    "desktop": "pnpm run desktop:bundle && lynxtron .",
+    "desktop:build": "pnpm run desktop:bundle && lynxtron-builder --publish never",
+    "desktop:bundle": "node desktop/config.cjs && rspeedy build"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2.0.0",
     "@types/node": "^26.0.0",
     "typescript": "^7.0.0",
     "vite": "catalog:",
     "@solidjs/vite-plugin": "^3.0.1",
     "vite-plus": "catalog:",
-    "wrangler": "^4.0.0"
-  },
-  "dependencies": {
+    "wrangler": "^4.0.0",
+    "@lynx-js/lynxtron": "0.0.32",
+    "@lynx-js/lynxtron-builder": "0.0.32",
+    "@lynxtron-examples/config": "0.0.10",
+    "@lynx-js/react": "0.123.1",
+    "@lynx-js/rspeedy": "^0.16.1",
     "solid-js": "^2.0.3",
     "@solidjs/web": "^2.0.3"
   },
-  "packageManager": "pnpm@12.29.0+sha512.deae9ae2928a517c74b622f46829a861265c024d8a26f0900d551a894f026951b8c3a8bfa09cccda152d354adae29fdea33667f67ad6b19c079450a5239a2871"
+  "packageManager": "pnpm@12.29.0+sha512.deae9ae2928a517c74b622f46829a861265c024d8a26f0900d551a894f026951b8c3a8bfa09cccda152d354adae29fdea33667f67ad6b19c079450a5239a2871",
+  "main": "desktop/main.cjs"
 }
-

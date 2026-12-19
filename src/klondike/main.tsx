@@ -11,7 +11,7 @@ import { DragLayer } from "../shared/DragLayer";
 import { createDragManager, skipIds } from "../shared/drag";
 import { useNow } from "../shared/timer";
 import { formatTime, cssVarPx } from "../shared/utils";
-import { invoke as menuInvoke, registerMany, wire as wireMenu } from "../shared/menu";
+import { registerMany } from "../shared/menu";
 import { bind as bindHotkeys } from "../shared/hotkeys";
 import { applyInitial as applyInitialZoom, install as installZoom } from "../shared/zoom";
 import * as Options from "../shared/options";
@@ -122,18 +122,17 @@ function App() {
     tick();
   }
 
-  function setAutoCompleteOpt(enabled: boolean, syncMenu: boolean) {
+  function setAutoCompleteOpt(enabled: boolean) {
     setAutoComplete(enabled);
     persistOptions();
-    if (syncMenu) menuInvoke("sync_auto_complete", { enabled });
     if (enabled) runAutoPlay();
   }
 
   function handleAutoCompleteAction(payload?: { checked?: boolean }) {
     if (payload && typeof payload.checked === "boolean") {
-      setAutoCompleteOpt(payload.checked, false);
+      setAutoCompleteOpt(payload.checked);
     } else {
-      setAutoCompleteOpt(!autoComplete(), true);
+      setAutoCompleteOpt(!autoComplete());
     }
   }
 
@@ -300,14 +299,13 @@ function App() {
           label: "OK", primary: true,
           onClick: () => {
             modalClose();
-            if (autoSel !== autoComplete()) setAutoCompleteOpt(autoSel, true);
+            if (autoSel !== autoComplete()) setAutoCompleteOpt(autoSel);
             const needsRedeal = diffSel !== difficulty() || drawSel !== drawMode();
             if (diffSel !== difficulty()) {
               setDifficulty(diffSel);
             }
             if (drawSel !== drawMode()) {
               setDrawMode(drawSel);
-              menuInvoke("sync_draw_mode", { mode: drawSel });
             }
             if (needsRedeal) {
               persistOptions();
@@ -385,9 +383,6 @@ function App() {
       onChange: (z) => { opts.zoom = z; persistOptions(); },
     });
 
-    wireMenu();
-    menuInvoke("sync_draw_mode", { mode: drawMode() });
-    menuInvoke("sync_auto_complete", { enabled: autoComplete() });
 
     bindHotkeys({
       "F2": "new-game",

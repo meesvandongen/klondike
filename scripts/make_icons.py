@@ -18,7 +18,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 import icnsutil
 
 ROOT = Path(__file__).resolve().parents[1]
-ICON_BASE = ROOT / "src-tauri" / "icons"
+ICON_BASE = ROOT / "desktop" / "icons"
 
 # Render at supersampled resolution then downsample for crispness.
 SUPER = 2

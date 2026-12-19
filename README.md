@@ -1,10 +1,10 @@
 # Solitaire Suite
 
-Six classic card games — **Klondike**, **FreeCell**, **Spider** (1-suit), **TriPeaks**, **Pyramid** and **Hearts** — built with [Tauri](https://tauri.app) + Rust + SolidJS, styled after the Windows Vista native editions: deep felt background, classic playing-card layout, native window menu, and shared card scale.
+Six classic card games — **Klondike**, **FreeCell**, **Spider** (1-suit), **TriPeaks**, **Pyramid** and **Hearts** — built with [Lynxtron](https://lynxjs.org/lynxtron/) on desktop and SolidJS on the web, styled after the Windows Vista native editions: deep felt background, classic playing-card layout, in-game controls, and shared card scale.
 
-Each variant ships as its own executable (Klondike.exe / FreeCell.dmg / etc.) with its own icon and identifier, and the whole suite is also published as a single static web bundle.
+Each variant ships as its own executable (Klondike.exe / FreeCell.app / etc.) with its own icon and identifier, and the whole suite is also published as a single static web bundle.
 
-## Variants
+## Web variants
 
 | Variant   | Mechanic           | Notes                                                   |
 |-----------|--------------------|---------------------------------------------------------|
@@ -17,13 +17,13 @@ Each variant ships as its own executable (Klondike.exe / FreeCell.dmg / etc.) wi
 
 ## Shared base
 
-The frontend lives entirely under `src/`. A `src/shared/` directory provides the reusable infrastructure used by every variant:
+The web frontend lives under `src/`. A `src/shared/` directory provides the reusable infrastructure used by every variant:
 
 - `deck.ts`        — suits, ranks, glyphs, deck builder
 - `Card.tsx`       — Solid card component + SVG face-card art
 - `drag.ts`        — pointer-capture-based drag/drop manager (used by drag-based games)
 - `Modal.tsx`      — Vista-style dialog
-- `menu.ts`        — Tauri menu listener + dispatch
+- `menu.ts`        — web menu action dispatch
 - `hotkeys.ts`     — `F2`, `Ctrl/Cmd+Z`, `H`, `Ctrl/Cmd+A` mapping + Escape/Enter modal handling
 - `stats.ts`       — per-game localStorage stats
 - `Status.tsx`     — status-bar (score / time / moves)
@@ -39,53 +39,41 @@ Each variant directory (`src/<game>/`) contains only the game-specific bits:
 - `main.tsx` — wires rendering, drag/click, dialogs and menu to the engine
 - `index.html`, `styles.css` — board layout overrides
 
-The native menu (Game / Edit / View / Help) is defined once in `src-tauri/src/lib.rs` and emits a generic `menu` event; each variant decides how to handle the action (or whether to ignore it).
+## Native desktop
 
-## Prerequisites
+The Lynxtron main process opens a LynxWindow with a ReactLynx bundle. The desktop
+renderer uses Lynx views and text directly. Each game shares its TypeScript
+rules with the web client. No browser, web server or WebView is needed.
 
-- Node.js 22.18+ (pnpm via `corepack enable`)
-- Rust toolchain (stable)
-- Tauri platform prerequisites — see <https://tauri.app/start/prerequisites/>
+On Linux, Lynxtron only runs windowless. The Lynx bundle sends board updates
+to a native Tk window and processes its input. Install Python 3 and Tk
+and the EGL graphics libraries. Use an X11 or XWayland session. On Debian or Ubuntu run
+`sudo apt install python3-tk libegl1 libegl-mesa0 libgles2 libgl1-mesa-dri`.
+Run `SOLITAIRE_SMOKE=1 pnpm run desktop` for a headless startup and input test.
 
-## Running a variant locally
+Use Node 26 and the pnpm version pinned in package.json via Corepack.
 
-Desktop (Tauri shell):
-
-```bash
-pnpm install
-
-pnpm run tauri:dev              # default = Klondike
-pnpm run tauri:dev:freecell
-pnpm run tauri:dev:spider
-pnpm run tauri:dev:tripeaks
-pnpm run tauri:dev:pyramid
-pnpm run tauri:dev:hearts
+```sh
+pnpm install --frozen-lockfile
+pnpm run desktop
+GAME=freecell pnpm run desktop
+GAME=klondike pnpm run desktop:build
 ```
 
-Browser only (Vite dev server, opens at `localhost:1420`):
+Set `GAME` to klondike (default), freecell, spider, tripeaks, pyramid or hearts.
+In PowerShell use `$env:GAME = "spider"` before running the command.
+The bundle goes to `desktop/build` and packaged artifacts to `desktop/release`.
+The build generates electron-builder.yml for Lynxtron Builder.
 
-```bash
-pnpm run dev
-# then open /klondike/, /freecell/, /spider/, /tripeaks/,
-#                /pyramid/, /hearts/ or just / for the landing page.
-```
+Select a card and then its destination. Select the same card again to try an
+automatic move. In Pyramid select pairs totaling 13 or single kings. In TriPeaks
+select an exposed card adjacent in rank to the waste. In Hearts select three
+cards to pass and play one legal card per trick.
 
-## Building executables
+The desktop interface uses default game settings and click controls. Dragging,
+keyboard shortcuts, statistics and the options dialogs remain web features.
 
-```bash
-pnpm run tauri:build              # Klondike
-pnpm run tauri:build:freecell
-pnpm run tauri:build:spider
-pnpm run tauri:build:tripeaks
-pnpm run tauri:build:pyramid
-pnpm run tauri:build:hearts
-```
-
-Each command writes to `src-tauri/target/release/bundle/`:
-
-- macOS: `bundle/dmg/<Variant>_*.dmg`
-- Windows: `bundle/nsis/<Variant>_*-setup.exe`
-- Linux: `bundle/deb/*.deb`, `bundle/appimage/*.AppImage`
+Run `pnpm run dev` for the web client.
 
 ## Building the web bundle
 
@@ -125,7 +113,7 @@ exist in the repo.
 
 ## Icons
 
-The icon set under `src-tauri/icons/<game>/` is generated from
+The icon set under `desktop/icons/<game>/` is generated from
 `scripts/make_icons.py`. The script renders Vista-style felt-and-cards
 artwork into 32×32 / 128×128 / 256×256 PNGs plus multi-size `.ico` and
 `.icns` bundles. Re-run after editing the script:
@@ -136,13 +124,6 @@ python3 scripts/make_icons.py
 
 ## CI
 
-`.github/workflows/build.yml` runs three pipelines:
-
-1. **Build** — a **(platform × variant)** matrix produces a `.dmg`
-   for macOS (universal) and an `.exe` for Windows for each of the
-   six games (12 parallel jobs). Artifacts are uploaded individually.
-2. **Web bundle** — a single job runs `pnpm run build` and uploads the
-   `dist/` tree as the `solitaire-web` artifact; on `main` it also
-   publishes to GitHub Pages.
-3. **Release** — on a `v*` tag push, every desktop artifact is
-   attached to the matching GitHub Release.
+GitHub Actions builds each game on macOS and Windows and uploads app ZIPs
+and NSIS installers. Tags starting with v publish the desktop artifacts.
+A separate Linux job checks and builds the web client.

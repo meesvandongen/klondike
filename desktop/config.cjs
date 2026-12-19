@@ -11,7 +11,7 @@ fs.writeFileSync(
     appId,
     productName: windowOptions.title,
     directories: { output: "desktop/release" },
-    files: ["desktop/main.cjs", "desktop/output/game.json", "desktop/build/*.bundle"],
+    files: ["desktop/main.cjs", "desktop/updates.cjs", "desktop/output/update.json", "desktop/output/game.json", "desktop/build/*.bundle"],
     mac: { target: "zip", icon: "desktop/icons/" + game + "/icon.icns" },
     win: { target: "nsis", icon: "desktop/icons/" + game + "/icon.ico" },
     linux: {

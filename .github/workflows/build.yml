@@ -45,6 +45,9 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: pnpm run desktop:build
 
+      - name: Validate native update package
+        run: node scripts/check-package.cjs
+
       - name: Check native window startup
         env:
           SOLITAIRE_SMOKE: "1"
@@ -132,6 +135,11 @@ jobs:
           pattern: updates-*
           merge-multiple: true
           path: incoming
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: solitaire-*-*
+          merge-multiple: true
+          path: installers
       - run: node scripts/publish-updates.cjs --check
 
   release:
@@ -180,6 +188,6 @@ jobs:
           [[ ${#installers[@]} -eq 12 ]]
           node scripts/publish-updates.cjs
           gh release create "$version" --draft --target "$GITHUB_SHA" --title "Solitaire Suite $version" \
-            --notes "Download your game’s .exe for Windows or .zip for macOS. Installed clients fetch compatible game updates automatically. The .bundle files and updates.json are for the updater."
+            --notes "Download your game’s .exe for Windows or .zip for macOS. Install this version once to receive both game and native updates automatically on future launches. The .bundle files and updates.json are for the updater."
           gh release upload "$version" "${installers[@]}" distribution/*
           gh release edit "$version" --draft=false --latest

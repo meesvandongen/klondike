@@ -1,5 +1,6 @@
 const fs = require("node:fs");
 const { hash, verify } = require("../desktop/updates.cjs");
+const { packageName, checksum, limit } = require("../desktop/native.cjs");
 const games = require("../desktop/games.json");
 
 async function publish() {
@@ -17,6 +18,15 @@ async function publish() {
         throw new Error("Invalid build artifact: " + target);
       }
       targets[target] = { host: meta.host, digest: meta.digest };
+      if (platform !== "linux") {
+        const name = packageName(target, meta.arch, run);
+        if (!name || meta.appId !== games[game].appId)
+          throw new Error("Invalid installer metadata: " + target);
+        const file = "installers/" + name;
+        const size = fs.statSync(file).size;
+        if (!size || size > limit) throw new Error("Invalid installer size: " + name);
+        targets[target].installer = { name, size, digest: await checksum(file) };
+      }
       fs.copyFileSync(base + ".bundle", "distribution/" + target + ".bundle");
     }
   }

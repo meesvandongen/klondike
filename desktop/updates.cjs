@@ -37,7 +37,8 @@ function write(file, data) {
   fs.renameSync(temp, file);
 }
 
-function updater(root, build, get = download, authenticate = verify) {
+function updater(root, build, get = download, authenticate = verify, downloadPackage) {
+  const native = require("./native.cjs").nativeCache(root, build, authenticate, downloadPackage);
   const dir = path.join(root, "updates", build.target, build.host);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const pointer = path.join(dir, "current.json");
@@ -87,7 +88,14 @@ function updater(root, build, get = download, authenticate = verify) {
     const state = read();
     if (!Number.isSafeInteger(run) || run <= state.highest) return;
     const entry = targets?.[build.target];
-    if (entry?.host !== build.host || !isDigest(entry.digest)) return;
+    if (!isDigest(entry?.digest)) return;
+    if (entry.host !== build.host) {
+      const envelope = { payload, signature };
+      if (!(await native.stage(envelope))) return;
+      const latest = read();
+      if (run > latest.highest) save({ highest: run, active: latest.active, installer: envelope });
+      return;
+    }
     await authenticate(signature, Buffer.from(payload));
     const { digest } = entry;
     if (digest !== build.digest && !valid(digest)) {
@@ -108,7 +116,20 @@ function updater(root, build, get = download, authenticate = verify) {
       }
     }
   }
-  return { check, select };
+  async function apply(install) {
+    const state = read();
+    native.clean(state.installer ? state.highest - 1 : state.highest);
+    if (!state.installer) return false;
+    const info = await native.prepare(state.installer, state.highest);
+    // Consume once before handoff so an OS refusal cannot create a restart loop.
+    const latest = read();
+    if (latest.highest !== info.run || !latest.installer) return false;
+    delete latest.installer;
+    save(latest);
+    await install(info);
+    return true;
+  }
+  return { check, select, apply };
 }
 
 module.exports = { hash, updater, verify };

@@ -141,7 +141,7 @@ workflow skips publishing superseded revisions. There is no manual tag step.
 Run numbers include PR builds, so version numbers may skip.
 
 Install a current [Windows installer or macOS ZIP](https://github.com/meesvandongen/klondike/releases/latest)
-once. Older versions without the updater cannot bootstrap themselves.
+once. Builds through v1.3.143 need one manual upgrade to enable native updates.
 Packaged apps check GitHub at startup and every 30 minutes. The check sends
 no game data and needs no GitHub credentials. A compatible new bundle is
 cached for the next launch. An offline launch uses the last working local
@@ -154,7 +154,17 @@ The verifier uses the public trust roots shipped in the app. A failed trial
 restores the previous version. To roll back a release, revert its changes
 on main to publish a newer signed build.
 
-Changes to the native runtime, updater, or OS integration require installing
-the new native package. Bump the bridge version in `scripts/update-build.cjs`
-before shipping incompatible bridge changes. The Linux host also pins its
-Python display and artwork. Run `pnpm run test:updates` for local checks.
+For a compatible host, clients download only the game bundle. Changes to
+the runtime, host code, verifier, packaging configuration or launcher icon
+change the host fingerprint automatically. Windows and macOS then download
+the matching installer or ZIP in the background. The signed manifest binds
+each package to a game, platform, CPU architecture, release, size and digest.
+At next startup the app checks the signature and package again offline before
+handing off to the Windows NSIS installer or replacing the macOS app and
+relaunching. The app never requests extra privileges to replace a Mac app.
+Move the app to a writable Applications folder before using native updates.
+
+A failed native handoff is not retried on every startup. If necessary, install
+the latest release manually. The bundle trial rollback described above does
+not roll back a completed native installation. Linux builds currently receive
+compatible bundle updates only. Run `pnpm run test:updates` for local checks.

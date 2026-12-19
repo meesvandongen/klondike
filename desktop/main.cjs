@@ -115,7 +115,25 @@ function attachLinuxDisplay(win) {
 app.on("window-all-closed", () => app.quit());
 app
   .whenReady()
-  .then(() => {
+  .then(async () => {
+    let updates;
+    if (!smoke && app.isPackaged) {
+      try {
+        const build = require("./output/update.json");
+        updates = updater(app.getPath("userData"), build);
+        const { install } = require("./native.cjs");
+        if (
+          await updates.apply((info) =>
+            install(info, { appId: build.appId, title: windowOptions.title }),
+          )
+        ) {
+          app.exit(0);
+          return;
+        }
+      } catch (error) {
+        console.warn("Could not apply native update", error.message);
+      }
+    }
     // Lynxtron aborts in NativeWindowLinux unless windowless is set.
     mainWindow = new LynxWindow({ ...windowOptions, windowless: linux });
     attachControls(mainWindow);
@@ -160,11 +178,9 @@ app
       if (!mainWindow.loadFile(installed)) fail("Could not load the Lynx game bundle");
       return;
     }
-    let updates;
     let selected = { path: installed };
     try {
-      updates = updater(app.getPath("userData"), require("./output/update.json"));
-      selected = updates.select(installed);
+      if (updates) selected = updates.select(installed);
     } catch (error) {
       console.warn("Update cache unavailable", error.message);
     }

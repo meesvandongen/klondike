@@ -15,12 +15,18 @@ fs.writeFileSync(
     files: [
       "desktop/main.cjs",
       "desktop/updates.cjs",
+      "desktop/native.cjs",
       "desktop/output/verifier.cjs",
       "desktop/output/update.json",
       "desktop/output/game.json",
       "desktop/build/*.bundle",
     ],
-    mac: { target: "zip", icon: "desktop/icons/" + game + "/icon.icns" },
+    mac: {
+      artifactName: game + "-${version}-${arch}.zip",
+      target: "zip",
+      icon: "desktop/icons/" + game + "/icon.icns",
+    },
+    nsis: { artifactName: game + "-${version}-${arch}.exe" },
     win: { target: "nsis", icon: "desktop/icons/" + game + "/icon.ico" },
     linux: {
       extraFiles: [

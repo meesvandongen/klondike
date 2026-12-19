@@ -18,7 +18,9 @@ const directory = "desktop/output/updates";
 fs.mkdirSync(directory, { recursive: true });
 const data = fs.readFileSync("desktop/build/main.lynx.bundle");
 const metadata = JSON.stringify({
-  target, host: hash(JSON.stringify(inputs)), digest: hash(data),
+  target,
+  host: hash(JSON.stringify(inputs)),
+  digest: hash(data),
   run: Number(process.env.GITHUB_RUN_NUMBER || 0),
 });
 fs.writeFileSync("desktop/output/update.json", metadata);

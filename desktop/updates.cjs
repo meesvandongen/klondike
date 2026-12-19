@@ -2,10 +2,10 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { createHash, randomUUID } = require("node:crypto");
 
-const channel = "https://github.com/meesvandongen/klondike/releases/download/desktop-updates/";
+const channel = "https://github.com/meesvandongen/klondike/releases/latest/download/";
 const maxBundle = 16 * 1024 * 1024;
-const hash = data => createHash("sha256").update(data).digest("hex");
-const isDigest = value => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+const hash = (data) => createHash("sha256").update(data).digest("hex");
+const isDigest = (value) => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
 
 async function download(name, limit) {
   const response = await fetch(channel + name, {
@@ -28,12 +28,7 @@ async function download(name, limit) {
 async function verify(signature, payload) {
   // Detached message signatures only. A DSSE envelope would sign its own payload.
   if (!signature?.messageSignature || signature.dsseEnvelope) throw new Error("Missing signature");
-  await require("sigstore").verify(signature, payload, {
-    certificateIssuer: "https://token.actions.githubusercontent.com",
-    certificateIdentityURI: "^https://github\\.com/meesvandongen/klondike/\\.github/workflows/build\\.yml@refs/heads/main$",
-    timeout: 10000,
-    retry: 1,
-  });
+  require("./output/verifier.cjs")(signature, payload);
 }
 
 function write(file, data) {
@@ -46,7 +41,7 @@ function updater(root, build, get = download, authenticate = verify) {
   const dir = path.join(root, "updates", build.target, build.host);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const pointer = path.join(dir, "current.json");
-  const file = digest => path.join(dir, digest + ".lynx.bundle");
+  const file = (digest) => path.join(dir, digest + ".lynx.bundle");
   const read = () => {
     try {
       const state = JSON.parse(fs.readFileSync(pointer, "utf8"));
@@ -56,7 +51,7 @@ function updater(root, build, get = download, authenticate = verify) {
     }
     return { highest: build.run };
   };
-  const save = state => write(pointer, JSON.stringify(state));
+  const save = (state) => write(pointer, JSON.stringify(state));
   function valid(digest) {
     if (!isDigest(digest)) return false;
     try {

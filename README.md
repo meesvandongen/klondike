@@ -126,8 +126,28 @@ python3 scripts/make_icons.py
 The two desktop hosts share the layout in `desktop/board.js`. Coordinates use
 a 900 × 700 design grid. The game scales uniformly to keep cards proportional.
 
-## CI
+## Automatic desktop updates
 
-GitHub Actions builds each game on macOS and Windows and uploads app ZIPs
-and NSIS installers. Tags starting with v publish the desktop artifacts.
-A separate Linux job checks and builds the web client.
+Every push to main runs the desktop and web checks. GitHub Actions publishes
+a release named `v1.3.<workflow run number>` after the checks pass. The
+workflow skips publishing superseded revisions. There is no manual tag step.
+Run numbers include PR builds, so version numbers may skip.
+
+Install a current [Windows installer or macOS ZIP](https://github.com/meesvandongen/klondike/releases/latest)
+once. Older versions without the updater cannot bootstrap themselves.
+Packaged apps check GitHub at startup and every 30 minutes. The check sends
+no game data and needs no GitHub credentials. A compatible new bundle is
+cached for the next launch. An offline launch uses the last working local
+copy. Development and smoke runs never poll.
+
+The release job signs the manifest using GitHub Actions OIDC and Sigstore.
+The client checks the certificate issuer, exact main workflow identity,
+transparency evidence, game, platform, host compatibility and bundle SHA-256.
+The verifier uses the public trust roots shipped in the app. A failed trial
+restores the previous version. To roll back a release, revert its changes
+on main to publish a newer signed build.
+
+Changes to the native runtime, updater, or OS integration require installing
+the new native package. Bump the bridge version in `scripts/update-build.cjs`
+before shipping incompatible bridge changes. The Linux host also pins its
+Python display and artwork. Run `pnpm run test:updates` for local checks.

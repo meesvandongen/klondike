@@ -1,89 +1,25 @@
 .table {
   width: 100%;
   height: 100%;
-  background-color: #075548;
+  background-color: #101d35;
   align-items: center;
+  justify-content: center;
 }
-.bar {
+.sky {
+  position: absolute;
   width: 100%;
-  background-color: #063b36;
-  padding: 14px;
-  align-items: center;
-  justify-content: center;
-  flex-direction: row;
+  height: 100%;
 }
-.title {
-  color: #fff3cc;
-  font-size: 23px;
-  font-weight: bold;
-  margin-right: 28px;
+.layer {
+  position: absolute;
 }
-.button {
-  background-color: #ffdfa2;
-  padding: 8px 16px;
-  border-radius: 6px;
-  margin: 0 5px;
-}
-.label {
-  color: #183837;
-  font-size: 16px;
-}
-.status {
-  color: white;
-  font-size: 17px;
-  margin: 12px;
-}
-.row {
-  flex-direction: row;
-  justify-content: center;
-  margin-bottom: 15px;
-}
-.slot {
-  width: 76px;
-  height: 104px;
-  margin: 0 4px;
-}
-.card {
-  width: 76px;
-  height: 104px;
-  border-radius: 7px;
-  background-color: #fffcf3;
-  border: 1px solid #154139;
-  padding: 4px;
-}
-.back {
-  background-color: #234879;
-  border: 2px solid #d5e4ef;
-}
-.empty {
-  background-color: #06483c;
-  border: 1px solid #79a899;
-}
-.selected {
-  background-color: #ffe198;
-  border: 2px solid #ffa51b;
-}
-.rank {
-  font-weight: bold;
-  font-size: 19px;
-  color: #152539;
-}
-.symbol {
-  font-size: 40px;
-  align-self: center;
-  color: #152539;
-}
-.red {
-  color: #b82240;
-}
-.light {
-  color: #d3efe5;
-  font-size: 15px;
+.copy {
   text-align: center;
-  margin-top: 30px;
+  font-weight: bold;
 }
-.board {
-  position: relative;
-  width: 840px;
-  height: 470px;
+.rule {
+  position: absolute;
+  width: 100%;
+  height: 1px;
+  background-color: #344b60;
 }

@@ -1,6 +1,6 @@
 # Solitaire Suite
 
-Six classic card games — **Klondike**, **FreeCell**, **Spider** (1-suit), **TriPeaks**, **Pyramid** and **Hearts** — built with [Lynxtron](https://lynxjs.org/lynxtron/) on desktop and SolidJS on the web, styled after the Windows Vista native editions: deep felt background, classic playing-card layout, in-game controls, and shared card scale.
+Six classic card games — **Klondike**, **FreeCell**, **Spider** (1-suit), **TriPeaks**, **Pyramid** and **Hearts** — built with [Lynxtron](https://lynxjs.org/lynxtron/) on desktop and SolidJS on the web. The desktop games share an illustrated alpine deck and a twilight mountain table. The web edition retains its classic felt theme.
 
 Each variant ships as its own executable (Klondike.exe / FreeCell.app / etc.) with its own icon and identifier, and the whole suite is also published as a single static web bundle.
 
@@ -46,9 +46,9 @@ renderer uses Lynx views and text directly. Each game shares its TypeScript
 rules with the web client. No browser, web server or WebView is needed.
 
 On Linux, Lynxtron only runs windowless. The Lynx bundle sends board updates
-to a native Tk window and processes its input. Install Python 3 and Tk
+to a native Tk window and processes its input. Install Python 3, Pillow with ImageTk, and Tk
 and the EGL graphics libraries. Use an X11 or XWayland session. On Debian or Ubuntu run
-`sudo apt install python3-tk libegl1 libegl-mesa0 libgles2 libgl1-mesa-dri`.
+`sudo apt install python3-tk python3-pil.imagetk libegl1 libegl-mesa0 libgles2 libgl1-mesa-dri`.
 Run `SOLITAIRE_SMOKE=1 pnpm run desktop` for a headless startup and input test.
 
 Use Node 26 and the pnpm version pinned in package.json via Corepack.
@@ -111,16 +111,20 @@ The build pipeline picks up `wrangler.toml` automatically; the
 specifically means that setting is pointed at a path that doesn't
 exist in the repo.
 
-## Icons
+## Alpine artwork
 
-The icon set under `desktop/icons/<game>/` is generated from
-`scripts/make_icons.py`. The script renders Vista-style felt-and-cards
-artwork into 32×32 / 128×128 / 256×256 PNGs plus multi-size `.ico` and
-`.icns` bundles. Re-run after editing the script:
+The 52 faces, card backs, table, controls, and launcher icons are included in
+the repository. Normal builds work offline with the installed dependencies.
+To redraw the artwork, install DejaVu Sans and DejaVu Serif, Pillow 9.1+
+and Sharp 0.35.5, then run the following from the repository root.
 
-```bash
+```sh
+node scripts/alpine.cjs
 python3 scripts/make_icons.py
 ```
+
+The two desktop hosts share the layout in `desktop/board.js`. Coordinates use
+a 900 × 700 design grid. The game scales uniformly to keep cards proportional.
 
 ## CI
 

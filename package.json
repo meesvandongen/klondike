@@ -16,6 +16,7 @@
     "desktop": "pnpm run desktop:bundle && lynxtron .",
     "desktop:build": "pnpm run desktop:bundle && lynxtron-builder --publish never",
     "desktop:bundle": "node desktop/config.cjs && rspeedy build && node scripts/update-build.cjs",
+    "test:controls": "esbuild scripts/controls.test.js --bundle --platform=node --outfile=desktop/output/controls.test.cjs && node desktop/output/controls.test.cjs",
     "test:updates": "node scripts/build-verifier.cjs && node scripts/updates.test.cjs"
   },
   "devDependencies": {

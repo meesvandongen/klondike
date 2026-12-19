@@ -1,6 +1,6 @@
 const path = require("node:path");
 const { app, LynxWindow } = require("lynxtron");
-const { windowOptions } = require("./output/game.json");
+const { game, windowOptions } = require("./output/game.json");
 
 const { updater } = require("./updates.cjs");
 const smoke = process.env.SOLITAIRE_SMOKE === "1";
@@ -10,6 +10,75 @@ let mainWindow;
 function fail(...details) {
   console.error("Desktop startup failed", ...details);
   app.exit(1);
+}
+
+function attachControls(win) {
+  const fs = require("node:fs");
+  const file = path.join(app.getPath("userData"), game + "-profile.json");
+  win.on("-lynx-message", (name, data) => {
+    if (name === "loadProfile") {
+      if (smoke) return win.sendGlobalEvent("profile", "{}");
+      let profile = {};
+      try {
+        const saved = JSON.parse(fs.readFileSync(file, "utf8"));
+        if (saved && typeof saved === "object") profile = saved;
+      } catch (error) {
+        if (error.code !== "ENOENT") console.warn(error.message);
+      }
+      win.sendGlobalEvent("profile", JSON.stringify(profile));
+    }
+    if (name === "saveProfile" && !smoke) {
+      try {
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file + ".tmp", JSON.stringify(data));
+        fs.renameSync(file + ".tmp", file);
+      } catch (error) {
+        console.warn("Could not save preferences", error.message);
+      }
+    }
+  });
+  if (linux) return;
+  const { Menu } = require("lynxtron");
+  const command = (label, accelerator, key) => ({
+    label,
+    accelerator,
+    click: () => win.sendGlobalEvent("command", key),
+  });
+  const template = [
+    {
+      label: "Game",
+      submenu: [
+        command("New game", "F2", "new"),
+        command("Options", "CmdOrCtrl+,", "options"),
+        command("Statistics", "CmdOrCtrl+I", "stats"),
+        { role: "quit" },
+      ],
+    },
+    {
+      label: "Edit",
+      submenu: [
+        command("Undo", "CmdOrCtrl+Z", "undo"),
+        ...(game === "hearts" ? [] : [command("Hint", "H", "hint")]),
+        ...(["klondike", "freecell"].includes(game)
+          ? [command("Auto-play", "CmdOrCtrl+A", "auto")]
+          : []),
+      ],
+    },
+    {
+      label: "View",
+      submenu: [
+        command("Zoom in", "CmdOrCtrl+=", "in"),
+        command("Zoom out", "CmdOrCtrl+-", "out"),
+        command("Actual size", "CmdOrCtrl+0", "reset"),
+      ],
+    },
+    {
+      label: "Help",
+      submenu: [command("How to play", "F1", "help"), command("Back to table", "Escape", "close")],
+    },
+  ];
+  if (process.platform === "darwin") template.unshift({ role: "appMenu" });
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
 function attachLinuxDisplay(win) {
@@ -36,6 +105,7 @@ function attachLinuxDisplay(win) {
   });
   createInterface({ input: host.stdout }).on("line", (line) => {
     if (/^\d+$/.test(line)) win.sendGlobalEvent("solitaireTap", Number(line));
+    else if (/^(?:[a-z]+|drop \d+ \d+)$/.test(line)) win.sendGlobalEvent("command", line);
   });
   win.on("-lynx-message", (name, data) => {
     if (name === "board") host.stdin.write(JSON.stringify(data) + "\n");
@@ -48,6 +118,7 @@ app
   .then(() => {
     // Lynxtron aborts in NativeWindowLinux unless windowless is set.
     mainWindow = new LynxWindow({ ...windowOptions, windowless: linux });
+    attachControls(mainWindow);
     mainWindow.on("receive-lynx-window-error", (_event, type, code, message) => {
       if (smoke) fail(type, code, message);
       else console.error(type, code, message);
@@ -57,14 +128,31 @@ app
       // Renderer exceptions can arrive after ready-to-show.
       const finish = () => setTimeout(() => app.exit(0), 1500);
       if (linux) {
-        let restarted = false;
+        let stage = 0;
         mainWindow.on("-lynx-message", (name, board) => {
           if (name !== "board" || !board.layers.length) return;
-          if (restarted) return finish();
-          restarted = true;
-          mainWindow.sendGlobalEvent("solitaireTap", board.newGame);
+          const item = (label) => board.layers.find((layer) => layer.text === label);
+          if (stage === 0) {
+            stage++;
+            mainWindow.sendGlobalEvent("command", "options");
+          } else if (stage === 1 && item("Hard")) {
+            stage++;
+            mainWindow.sendGlobalEvent("solitaireTap", item("Hard").id);
+          } else if (stage === 2 && item("Save & deal")) {
+            stage++;
+            mainWindow.sendGlobalEvent("solitaireTap", item("Save & deal").id);
+          } else if (stage === 3 && item("HARD")) {
+            stage++;
+            mainWindow.sendGlobalEvent("solitaireTap", board.newGame);
+          } else if (stage === 4 && item("HARD")) {
+            stage++;
+            finish();
+          }
         });
-      } else mainWindow.once("ready-to-show", finish);
+      } else
+        mainWindow.on("-lynx-message", (name) => {
+          if (name === "tableReady") finish();
+        });
     } else if (linux) attachLinuxDisplay(mainWindow);
     if (!linux) mainWindow.show();
     const installed = path.join(__dirname, "build", "main.lynx.bundle");
@@ -119,8 +207,12 @@ app
     const deadline = setTimeout(rollback, 30000);
     mainWindow.once("receive-lynx-window-error", rollback);
     const ready = () => setTimeout(() => finish(true), 5000);
-    if (linux) mainWindow.once("-lynx-message", ready);
-    else mainWindow.once("ready-to-show", ready);
+    function onReady(name) {
+      if (name !== "tableReady") return;
+      mainWindow.off("-lynx-message", onReady);
+      ready();
+    }
+    mainWindow.on("-lynx-message", onReady);
     try {
       if (!mainWindow.loadFile(selected.path)) rollback();
     } catch {

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildBoard } from "../desktop/board";
+import { createInput, tablePoint } from "../desktop/input";
 import { profile, levels, dealGame, dropTarget, clock } from "../desktop/controls";
 import * as klondike from "../src/klondike/game";
 import * as freecell from "../src/freecell/game";
@@ -68,4 +69,76 @@ void test("drag a run on a zoomed table, reject illegal drops and undo a valid o
   assert.equal(state.tableau[1].length, 3);
   assert.ok(klondike.undo(state));
   assert.equal(state.tableau[0].length, 2);
+});
+
+void test("desktop clicks, synthetic taps and double clicks perform one automatic move", () => {
+  const input = createInput();
+  const layer = { id: 1, ref: { pile: "tableau" }, run: [1], x: 20, y: 10, w: 80, h: 110 };
+  const point = tablePoint({ detail: { pageX: 100, pageY: 120 } }, 2, { x: 10, y: 15 });
+  assert.deepEqual(point, { x: 40, y: 45 });
+  input.start(layer, point);
+  assert.deepEqual(input.release(point, 1000), { layer });
+  assert.equal(input.tap(layer, point, 1010), false);
+  const exposed = { ...layer, id: 2, run: [2] };
+  input.start(exposed, point);
+  assert.equal(input.release(point, 1220), undefined);
+  assert.equal(input.tap(exposed, point, 1230), false);
+  assert.equal(input.tap(exposed, point, 1630), true);
+  assert.equal(input.tap(exposed, point, 1700), false);
+  assert.equal(input.tap({ id: 3 }, null, 1710), true);
+});
+
+void test("a mouse drag can finish over another card without a second tap", () => {
+  const input = createInput();
+  const layer = { id: 1, ref: { pile: "tableau" }, run: [1, 2] };
+  const point = (event) => tablePoint(event, 1.5, { x: 20, y: 10 });
+  input.start(layer, point({ pageX: 90, pageY: 105 }));
+  const end = point({ detail: { clientX: 240, clientY: 120 } });
+  assert.deepEqual(input.move(end), { run: [1, 2], dx: 100, dy: 10 });
+  assert.equal(input.tap(layer, end, 1000), false);
+  assert.deepEqual(input.release(end, 1001), { layer, point: { x: 140, y: 70 } });
+  assert.equal(input.release(end, 1002), undefined);
+  assert.equal(input.tap(layer, end, 1003), false);
+  assert.equal(input.dragging, false);
+});
+
+void test("touch coordinates tolerate missing touches and cancellation", () => {
+  const input = createInput();
+  const point = (event) => tablePoint(event, 1, { x: 0, y: 0 });
+  assert.equal(point({}), undefined);
+  const start = point({ touches: [{ pageX: 10, pageY: 10 }] });
+  const end = point({ touches: [], changedTouches: [{ pageX: 40, pageY: 80 }] });
+  input.start({ run: [5] }, start);
+  assert.deepEqual(input.move(end), { run: [5], dx: 30, dy: 70 });
+  input.cancel();
+  assert.equal(input.release(end, 1200), undefined);
+});
+
+void test("tabs, difficulty choices and labels stay centered for every selection", () => {
+  const options = profile("klondike");
+  for (const page of ["options", "stats", "help"])
+    for (const difficulty of levels) {
+      const {
+        board: { layers },
+      } = buildBoard({
+        game: "klondike",
+        title: "Klondike",
+        page,
+        options,
+        draft: { ...options, difficulty },
+        state: klondike.newState(),
+        seconds: 0,
+      });
+      for (const y of page === "options" ? [112, 218] : [112]) {
+        const row = layers.filter((l) => l.y === y && l.art);
+        assert.deepEqual(
+          row.map((l) => l.x + l.w / 2),
+          [318, 450, 582],
+        );
+        for (const button of row) {
+          const label = layers.find((l) => l.id === button.id && l.text);
+          assert.equal(label.x + label.w / 2, button.x + button.w / 2);
+        }
+      }
+    }
 });

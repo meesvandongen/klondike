@@ -1,4 +1,4 @@
-import { root, useRef, useState, useEffect } from "@lynx-js/react";
+import { root, useState, useEffect } from "@lynx-js/react";
 import * as klondike from "../src/klondike/game";
 import * as freecell from "../src/freecell/game";
 import * as spider from "../src/spider/game";
@@ -10,6 +10,7 @@ import { game, windowOptions } from "./output/game.json";
 import "./table.css";
 import { buildBoard } from "./board";
 import { profile, maxZoom, dealGame, dropTarget } from "./controls";
+import { createInput, tablePoint } from "./input";
 import art from "./output/art.json";
 
 const rules = { klondike, freecell, spider, pyramid, tripeaks, hearts }[game];
@@ -38,7 +39,7 @@ function Game({ initial }) {
   const [selected, select] = useState(null);
   const [message, notify] = useState("");
   const [, refresh] = useState(0);
-  const gesture = useRef(null);
+  const [input] = useState(createInput);
   const [drag, paint] = useState(null);
   const draggable = !!rules.autoMove;
   const complete = () => (game === "hearts" ? state.phase === "done" : rules.isWon(state));
@@ -184,10 +185,9 @@ function Game({ initial }) {
     setState(dealGame(game, rules, prefs));
   }
   function command(key) {
-    if (gesture.current) {
+    if (input.dragging) {
       if (key === "close") {
-        gesture.current = null;
-        paint(null);
+        cancel();
       }
       return;
     }
@@ -285,47 +285,31 @@ function Game({ initial }) {
   useEffect(() => {
     NativeModules.bridge.send("tableReady", {});
   }, []);
-  function touch(layer) {
-    if (!layer.run) return { bindtap: layer.id == null ? undefined : () => actions[layer.id]() };
-    function motion(event, end) {
-      const start = gesture.current;
-      if (!start) return;
-      const point = event.changedTouches?.[0] || event.touches?.[0];
-      if (!point) {
-        gesture.current = null;
-        paint(null);
-        return;
-      }
-      const dx = (point.pageX - start.x) / scale,
-        dy = (point.pageY - start.y) / scale;
-      if (Math.abs(dx) + Math.abs(dy) > 5) start.moved = true;
-      if (!end) {
-        if (start.moved) paint({ run: layer.run, dx, dy });
-        return;
-      }
-      gesture.current = null;
-      paint(null);
-      if (!start.moved) return actions[layer.id]();
-      const target = dropTarget(board.layers, layer, start.localX + dx, start.localY + dy);
-      if (target != null) command("drop " + layer.id + " " + target);
-    }
-    return {
-      bindtouchstart: (event) => {
-        const point = event.touches[0];
-        gesture.current = {
-          x: point.pageX,
-          y: point.pageY,
-          localX: point.pageX / scale - offset.x,
-          localY: point.pageY / scale - offset.y,
-        };
-      },
-      bindtouchmove: (event) => motion(event, false),
-      bindtouchend: (event) => motion(event, true),
-      bindtouchcancel: () => {
-        gesture.current = null;
-        paint(null);
-      },
-    };
+  function point(event) {
+    return tablePoint(event, scale, offset);
+  }
+  function start(layer, event) {
+    if (event.detail?.button === 2 || event.button === 2) return;
+    input.start(layer, point(event));
+  }
+  function move(event) {
+    const next = input.move(point(event));
+    if (next) paint(next);
+  }
+  function release(event) {
+    const result = input.release(point(event), Date.now());
+    paint(null);
+    if (!result) return;
+    if (!result.point) return actions[result.layer.id]();
+    const target = dropTarget(board.layers, result.layer, result.point.x, result.point.y);
+    if (target != null) command("drop " + result.layer.id + " " + target);
+  }
+  function cancel() {
+    input.cancel();
+    paint(null);
+  }
+  function tap(layer, event) {
+    if (input.tap(layer, point(event), Date.now())) actions[layer.id]?.();
   }
   const fit = (width, height) => Math.min(width / 900, height / 700);
   const [viewport, resize] = useState(windowOptions);
@@ -335,6 +319,12 @@ function Game({ initial }) {
   return (
     <view
       className="table"
+      bindmousemove={move}
+      bindmouseup={release}
+      bindmouseleave={cancel}
+      bindtouchmove={move}
+      bindtouchend={release}
+      bindtouchcancel={cancel}
       bindlayoutchange={({ detail }) => {
         if (detail.width && detail.height) resize({ width: detail.width, height: detail.height });
       }}
@@ -360,7 +350,9 @@ function Game({ initial }) {
               mode="scaleToFill"
               src={art[name]}
               style={style}
-              {...touch(layer)}
+              bindtap={id == null ? undefined : (event) => tap(layer, event)}
+              bindmousedown={layer.run ? (event) => start(layer, event) : undefined}
+              bindtouchstart={layer.run ? (event) => start(layer, event) : undefined}
               pointer-events={id == null ? "none" : "auto"}
             />
           ) : (
@@ -373,7 +365,7 @@ function Game({ initial }) {
                 fontSize: size * scale + "px",
                 lineHeight: h * scale + "px",
               }}
-              {...touch(layer)}
+              bindtap={id == null ? undefined : (event) => tap(layer, event)}
             >
               {text}
             </text>

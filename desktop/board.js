@@ -37,12 +37,11 @@ export function buildBoard(model) {
   image("mark", 27, 14, 43, 39);
   image(title, 76, 15, 150, 40);
   const newGame = bind(restart);
-  function button(label, icon, x, id, primary = false, y = 18) {
-    const w = primary ? 118 : 86;
+  function button(label, icon, x, id, primary = false, y = 18, w = primary ? 118 : 86) {
     image(primary ? "primary" : "secondary", x, y, w, 36, id);
     if (icon) image(icon, x + 13, y + 10, 16, 16, id);
     const pad = icon ? 28 : 0;
-    text(label, x + pad, y + 7, w - pad - 4, 13, primary ? "#12273c" : cream, id);
+    text(label, x + pad, y + 7, w - pad - (icon ? 4 : 0), 13, primary ? "#12273c" : cream, id);
   }
   button("New game", "deal", 754, newGame, true);
   if (!model.page) button("Undo", "undo", 658, bind(undo));
@@ -76,10 +75,11 @@ export function buildBoard(model) {
         bind(() => command(name)),
         page === name,
         112,
+        118,
       );
-    tab("options", "Options", 252);
-    tab("stats", "Statistics", 392);
-    tab("help", "Help", 532);
+    tab("options", "Options", 259);
+    tab("stats", "Statistics", 391);
+    tab("help", "Help", 523);
     const line = (value, y, color = cream, size = 16) => text(value, 40, y, 820, size, color);
     if (page === "options") {
       line("DIFFICULTY", 184, muted, 12);
@@ -91,6 +91,7 @@ export function buildBoard(model) {
           bind(() => change({ difficulty: value })),
           value === draft.difficulty,
           218,
+          118,
         ),
       );
       line(descriptions[game][levels.indexOf(draft.difficulty)], 268, gold);

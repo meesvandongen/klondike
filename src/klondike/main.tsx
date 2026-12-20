@@ -15,6 +15,7 @@ import { registerMany } from "../shared/menu";
 import { bind as bindHotkeys } from "../shared/hotkeys";
 import { applyInitial as applyInitialZoom, install as installZoom } from "../shared/zoom";
 import * as Options from "../shared/options";
+import * as H from "../shared/highlight";
 import * as Stats from "../shared/stats";
 import { WebMenuBar, standardMenus } from "../shared/WebMenuBar";
 import { coerce as coerceDifficulty, type Difficulty } from "../shared/difficulty";
@@ -22,23 +23,26 @@ import * as K from "./game";
 import { findSolvableState } from "./solver";
 
 const GAME_ID = "klondike";
-interface AppOpts { drawMode: number; autoComplete: boolean; zoom: number; difficulty: Difficulty }
-const OPTION_DEFAULTS: AppOpts = { drawMode: 1, autoComplete: true, zoom: 1, difficulty: "easy" };
+interface AppOpts { highlight: boolean; drawMode: number; autoComplete: boolean; zoom: number; difficulty: Difficulty }
+const OPTION_DEFAULTS: AppOpts = { highlight: true, drawMode: 1, autoComplete: true, zoom: 1, difficulty: "easy" };
 
 function App() {
   const opts = Options.load<AppOpts>(GAME_ID, OPTION_DEFAULTS);
   opts.difficulty = coerceDifficulty(opts.difficulty, "easy");
   applyInitialZoom(opts.zoom);
+  H.setHighlightEnabled(opts.highlight);
   const [drawMode, setDrawMode] = createSignal(opts.drawMode);
   const [autoComplete, setAutoComplete] = createSignal(opts.autoComplete);
   const [difficulty, setDifficulty] = createSignal<Difficulty>(opts.difficulty);
   const [state, setState] = createStore<K.KlondikeState>(K.newState({ draw: drawMode() }));
   const [dealing, setDealing] = createSignal(false);
   const now = useNow();
+  H.installHighlight(H.alternatingBuildRule);
   let autoPlayActive = false;
 
   function persistOptions() {
     Options.save<AppOpts>(GAME_ID, {
+      highlight: H.highlightEnabled(),
       drawMode: drawMode(),
       autoComplete: autoComplete(),
       zoom: opts.zoom,
@@ -242,6 +246,7 @@ function App() {
   }
 
   function openOptions() {
+    let hlSel = H.highlightEnabled();
     let drawSel = drawMode();
     let autoSel = autoComplete();
     let diffSel: Difficulty = difficulty();
@@ -292,6 +297,15 @@ function App() {
               Auto-play cards to foundation
             </label>
           </div>
+          <div style="padding-top:10px; border-top:1px solid #c5c5c5;">
+            <label>
+              <input type="checkbox" id="opt-highlight"
+                     checked={hlSel}
+                     onChange={(e) => { hlSel = (e.target as HTMLInputElement).checked; }} />
+              Highlight related cards after hovering for 2 seconds
+            </label>
+            <div style="margin:4px 0 0 22px; font-size:0.9em; color:#555;">blue: same rank · green: it can go on · purple: can go on it</div>
+          </div>
         </div>
       ),
       buttons: [
@@ -299,6 +313,10 @@ function App() {
           label: "OK", primary: true,
           onClick: () => {
             modalClose();
+            if (hlSel !== H.highlightEnabled()) {
+              H.setHighlightEnabled(hlSel);
+              persistOptions();
+            }
             if (autoSel !== autoComplete()) setAutoCompleteOpt(autoSel);
             const needsRedeal = diffSel !== difficulty() || drawSel !== drawMode();
             if (diffSel !== difficulty()) {

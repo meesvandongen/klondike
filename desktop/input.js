@@ -37,6 +37,9 @@ export function createInput() {
     get dragging() {
       return !!press?.moved;
     },
+    get pressing() {
+      return !!press;
+    },
     start(layer, point) {
       if (!layer.run || !point) return;
       ignoreTap = false;

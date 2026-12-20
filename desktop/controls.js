@@ -22,6 +22,15 @@ export const help = {
   hearts: "Follow suit. Avoid hearts and the queen of spades. Lowest score wins.",
 };
 
+const twoWay = "Rest on a card for 2 s: blue same rank · green it can go on · purple can go on it";
+export const hoverHelp = {
+  klondike: twoWay,
+  freecell: twoWay,
+  spider: "Rest on a card for 2 s: green it can go on · purple can go on it",
+  pyramid: "Rest on a card for 2 s: green cards that pair with it to make 13",
+  tripeaks: "Rest on a card for 2 s: green cards one rank above or below",
+};
+
 // Do not let enlarged cards cover adjacent columns or controls.
 export function maxZoom(game) {
   return { spider: 107, tripeaks: 109, pyramid: 114, hearts: 115 }[game] || 118;
@@ -37,6 +46,7 @@ export function profile(game, data = {}) {
     draw: data.draw === 3 ? 3 : 1,
     targetScore: data.targetScore === 50 ? 50 : 100,
     auto: data.auto !== false,
+    highlight: data.highlight !== false,
     zoom:
       Number.isInteger(data.zoom) && data.zoom >= 70 && data.zoom <= maxZoom(game)
         ? data.zoom

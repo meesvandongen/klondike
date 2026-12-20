@@ -12,14 +12,15 @@ import { registerMany } from "../shared/menu";
 import { bind as bindHotkeys } from "../shared/hotkeys";
 import { applyInitial as applyInitialZoom, install as installZoom } from "../shared/zoom";
 import * as Options from "../shared/options";
+import * as H from "../shared/highlight";
 import * as Stats from "../shared/stats";
 import { WebMenuBar, standardMenus } from "../shared/WebMenuBar";
 import { coerce as coerceDifficulty, type Difficulty } from "../shared/difficulty";
 import * as T from "./game";
 
 const GAME_ID = "tripeaks";
-interface AppOpts { zoom: number; difficulty: Difficulty }
-const OPTION_DEFAULTS: AppOpts = { zoom: 1, difficulty: "easy" };
+interface AppOpts { highlight: boolean; zoom: number; difficulty: Difficulty }
+const OPTION_DEFAULTS: AppOpts = { highlight: true, zoom: 1, difficulty: "easy" };
 
 function rulesForDifficulty(d: Difficulty): { wrap: boolean; allFaceUp: boolean } {
   if (d === "easy") return { wrap: true, allFaceUp: true };
@@ -31,14 +32,16 @@ function App() {
   const opts = Options.load<AppOpts>(GAME_ID, OPTION_DEFAULTS);
   opts.difficulty = coerceDifficulty(opts.difficulty, "easy");
   applyInitialZoom(opts.zoom);
+  H.setHighlightEnabled(opts.highlight);
   const [difficulty, setDifficulty] = createSignal<Difficulty>(opts.difficulty);
   const [state, setState] = createStore<T.TriPeaksState>(
     T.newState(rulesForDifficulty(difficulty())),
   );
   const now = useNow();
+  H.installHighlight(H.adjacentRankRule(() => state.wrap));
 
   function persistOptions() {
-    Options.save<AppOpts>(GAME_ID, { zoom: opts.zoom, difficulty: difficulty() });
+    Options.save<AppOpts>(GAME_ID, { highlight: H.highlightEnabled(), zoom: opts.zoom, difficulty: difficulty() });
   }
 
   /* ---- Actions ---- */
@@ -198,6 +201,7 @@ function App() {
   }
 
   function openOptions() {
+    let hlSel = H.highlightEnabled();
     let diffSel: Difficulty = difficulty();
     modalShow({
       title: "Options",
@@ -224,6 +228,15 @@ function App() {
               Hard — no A↔K wrap
             </label>
           </div>
+          <div style="padding-top:10px; border-top:1px solid #c5c5c5;">
+            <label>
+              <input type="checkbox" id="opt-highlight"
+                     checked={hlSel}
+                     onChange={(e) => { hlSel = (e.target as HTMLInputElement).checked; }} />
+              Highlight related cards after hovering for 2 seconds
+            </label>
+            <div style="margin:4px 0 0 22px; font-size:0.9em; color:#555;">green: one rank above or below</div>
+          </div>
         </div>
       ),
       buttons: [
@@ -231,6 +244,10 @@ function App() {
           label: "OK", primary: true,
           onClick: () => {
             modalClose();
+            if (hlSel !== H.highlightEnabled()) {
+              H.setHighlightEnabled(hlSel);
+              persistOptions();
+            }
             if (diffSel !== difficulty()) {
               setDifficulty(diffSel);
               persistOptions();

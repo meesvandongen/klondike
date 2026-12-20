@@ -5,6 +5,7 @@ import type { Card as CardModel } from "./types";
 import { SuitShape, suitColorClass } from "./SuitShape";
 import { PipGrid } from "./PipGrid";
 import { FaceCardArt } from "./FaceCardArt";
+import { highlightOf, registerCardEl } from "./highlight";
 
 /* ---------- Vista-style card ----------
  *
@@ -74,19 +75,26 @@ export const Card: Component<CardProps> = (props) => {
     return s;
   };
 
-  const classList = () => ({
-    "face-down": !props.card.faceUp,
-    "face-up": props.card.faceUp,
-    [suitColorClass(props.card.suit)]: props.card.faceUp,
-    "face-card": props.card.faceUp &&
-      (props.card.rank === "J" || props.card.rank === "Q" || props.card.rank === "K"),
-    selected: !!props.selected,
-    "hint-flash": !!props.hintFlash,
-    dragging: !!props.dragging,
-  });
+  const classList = () => {
+    const hl = props.dragging ? null : highlightOf(props.card);
+    return {
+      "face-down": !props.card.faceUp,
+      "face-up": props.card.faceUp,
+      [suitColorClass(props.card.suit)]: props.card.faceUp,
+      "face-card": props.card.faceUp &&
+        (props.card.rank === "J" || props.card.rank === "Q" || props.card.rank === "K"),
+      selected: !!props.selected,
+      "hint-flash": !!props.hintFlash,
+      dragging: !!props.dragging,
+      "hl-match": hl === "match",
+      "hl-onto": hl === "onto",
+      "hl-from": hl === "from",
+    };
+  };
 
   return (
     <div
+      ref={(el: HTMLDivElement) => registerCardEl(el, () => props.card)}
       class={["card", classList()]}
       style={style()}
       data-card-id={props.card.id}

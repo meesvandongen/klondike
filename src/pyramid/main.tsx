@@ -275,8 +275,9 @@ function App() {
               <input type="checkbox" id="opt-highlight"
                      checked={hlSel}
                      onChange={(e) => { hlSel = (e.target as HTMLInputElement).checked; }} />
-              Highlight related cards on hover (cards that pair to 13)
+              Highlight related cards after hovering for 2 seconds
             </label>
+            <div style="margin:4px 0 0 22px; font-size:0.9em; color:#555;">green: pairs with it to make 13</div>
           </div>
         </div>
       ),

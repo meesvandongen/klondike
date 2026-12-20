@@ -233,8 +233,9 @@ function App() {
               <input type="checkbox" id="opt-highlight"
                      checked={hlSel}
                      onChange={(e) => { hlSel = (e.target as HTMLInputElement).checked; }} />
-              Highlight related cards on hover (one rank above or below)
+              Highlight related cards after hovering for 2 seconds
             </label>
+            <div style="margin:4px 0 0 22px; font-size:0.9em; color:#555;">green: one rank above or below</div>
           </div>
         </div>
       ),

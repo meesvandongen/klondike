@@ -1,11 +1,12 @@
 /* ---------- Hover highlighting ----------
  *
- * While the mouse rests on a face-up card, other face-up cards that
- * relate to it are outlined. Each game decides what "related" means
- * by registering a rule (see the presets below):
+ * When the mouse rests on a face-up card for HOVER_DELAY_MS, other
+ * face-up cards that relate to it are outlined. Each game decides what
+ * "related" means by registering a rule (see the presets below):
  *
- *   "match" — same rank (e.g. the other aces in FreeCell)
- *   "link"  — a card it can be played on or paired with
+ *   "match" (blue)   — same rank (e.g. the other aces in FreeCell)
+ *   "onto"  (green)  — a card it can be played on or paired with
+ *   "from"  (purple) — a card that can be played on it
  *
  * Hover is tracked at the document level from mouse movement, so the
  * highlight follows the card actually under the pointer even after the
@@ -18,7 +19,10 @@ import type { Card } from "./types";
 import { SUIT_COLOR, rankValue } from "./deck";
 import { dragVisual } from "./drag";
 
-export type Highlight = "match" | "link";
+export type Highlight = "match" | "onto" | "from";
+
+/** How long the mouse must rest on a card before highlights appear. */
+export const HOVER_DELAY_MS = 2000;
 export type HighlightRule = (hovered: Card, other: Card) => Highlight | null;
 
 const [hovered, setHovered] = createSignal<Card | null>(null, { ownedWrite: true });
@@ -27,6 +31,18 @@ const [hovered, setHovered] = createSignal<Card | null>(null, { ownedWrite: true
 const [enabled, setEnabledSignal] = createSignal(true, { ownedWrite: true });
 let rule: HighlightRule | null = null;
 let installed = false;
+
+/* The card under the mouse, and the timer that will highlight it.
+ * Plain variables: signal reads lag behind writes until Solid flushes. */
+let pendingId: string | null = null;
+let timer: ReturnType<typeof setTimeout> | undefined;
+
+function clearHover(): void {
+  clearTimeout(timer);
+  timer = undefined;
+  pendingId = null;
+  setHovered(null);
+}
 
 /** Card elements -> the card they currently show. Filled in by <Card>. */
 const cardOfEl = new WeakMap<Element, () => Card>();
@@ -46,7 +62,7 @@ export function highlightEnabled(): boolean {
 export function setHighlightEnabled(on: boolean): void {
   enabledNow = on;
   setEnabledSignal(on);
-  if (!on) setHovered(null);
+  if (!on) clearHover();
 }
 
 /** Reactive: the highlight a given card should show right now. */
@@ -59,13 +75,18 @@ export function highlightOf(card: Card): Highlight | null {
 
 function update(e: PointerEvent): void {
   if (e.pointerType !== "mouse" || e.buttons !== 0) {
-    setHovered(null);
+    clearHover();
     return;
   }
   const el = (e.target as Element | null)?.closest?.(".card[data-card-id]");
   const card = el ? cardOfEl.get(el)?.() : undefined;
   const next = card && card.faceUp ? card : null;
-  if (next?.id !== hovered()?.id) setHovered(next);
+  if (next?.id === pendingId) return;
+  // Moving to another card hides the current highlight and restarts the wait.
+  clearHover();
+  if (!next || !enabledNow) return;
+  pendingId = next.id;
+  timer = setTimeout(() => setHovered(next), HOVER_DELAY_MS);
 }
 
 /** Enable hover highlighting for this page with the given rule. */
@@ -74,9 +95,9 @@ export function installHighlight(r: HighlightRule): void {
   if (installed) return;
   installed = true;
   document.addEventListener("pointermove", update, { passive: true });
-  document.addEventListener("pointerdown", () => setHovered(null), true);
-  document.documentElement.addEventListener("pointerleave", () => setHovered(null));
-  window.addEventListener("blur", () => setHovered(null));
+  document.addEventListener("pointerdown", clearHover, true);
+  document.documentElement.addEventListener("pointerleave", clearHover);
+  window.addEventListener("blur", clearHover);
 }
 
 /* ---------- Rule presets ---------- */
@@ -84,26 +105,32 @@ export function installHighlight(r: HighlightRule): void {
 const v = (c: Card) => rankValue(c.rank);
 const oppositeColour = (a: Card, b: Card) => SUIT_COLOR[a.suit] !== SUIT_COLOR[b.suit];
 
-/** Klondike / FreeCell: same rank, plus alternate-colour build partners
- *  (the cards it can go on, and the cards that can go on it). */
+/** Klondike / FreeCell: same rank, plus alternate-colour tableau partners:
+ *  the cards it can go on and the cards that can go on it. */
 export const alternatingBuildRule: HighlightRule = (h, c) => {
   if (c.rank === h.rank) return "match";
-  if (Math.abs(v(c) - v(h)) === 1 && oppositeColour(c, h)) return "link";
+  if (!oppositeColour(c, h)) return null;
+  if (v(c) === v(h) + 1) return "onto";
+  if (v(c) === v(h) - 1) return "from";
   return null;
 };
 
-/** Spider: any card one rank above or below. */
-export const anySuitBuildRule: HighlightRule = (h, c) =>
-  Math.abs(v(c) - v(h)) === 1 ? "link" : null;
+/** Spider: any card one rank above (it goes there) or below (goes on it). */
+export const anySuitBuildRule: HighlightRule = (h, c) => {
+  if (v(c) === v(h) + 1) return "onto";
+  if (v(c) === v(h) - 1) return "from";
+  return null;
+};
 
 /** Pyramid: cards that pair with it to make 13. */
 export const pairsTo13Rule: HighlightRule = (h, c) =>
-  v(h) + v(c) === 13 ? "link" : null;
+  v(h) + v(c) === 13 ? "onto" : null;
 
-/** TriPeaks: cards one rank above or below, optionally wrapping K↔A. */
+/** TriPeaks: cards one rank above or below, optionally wrapping K↔A.
+ *  Either can follow the other in a chain, so both are "onto". */
 export function adjacentRankRule(wrap: () => boolean): HighlightRule {
   return (h, c) => {
     const d = Math.abs(v(c) - v(h));
-    return d === 1 || (wrap() && d === 12) ? "link" : null;
+    return d === 1 || (wrap() && d === 12) ? "onto" : null;
   };
 }

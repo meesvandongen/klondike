@@ -87,7 +87,8 @@ export const Card: Component<CardProps> = (props) => {
       "hint-flash": !!props.hintFlash,
       dragging: !!props.dragging,
       "hl-match": hl === "match",
-      "hl-link": hl === "link",
+      "hl-onto": hl === "onto",
+      "hl-from": hl === "from",
     };
   };
 

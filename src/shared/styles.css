@@ -286,6 +286,24 @@ html, body {
 
 .card.selected { box-shadow: 0 0 0 3px #ffd54a, var(--shadow-strong); }
 
+/* Hover highlighting (see shared/highlight.ts): blue = same rank,
+ * green = a card it builds or pairs with. Face-up cards only, so the
+ * tint can use ::after without clashing with the card-back art. */
+.card.face-up.hl-match { box-shadow: 0 0 0 3px #4aa8ff, var(--shadow-strong); }
+.card.face-up.hl-link  { box-shadow: 0 0 0 3px #5ccf6a, var(--shadow-strong); }
+.card.face-up.hl-match::after,
+.card.face-up.hl-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.card.face-up.hl-match::after { background: rgba(74, 168, 255, 0.16); }
+.card.face-up.hl-link::after  { background: rgba(92, 207, 106, 0.16); }
+.card.selected.hl-match,
+.card.selected.hl-link { box-shadow: 0 0 0 3px #ffd54a, var(--shadow-strong); }
+
 /* ---------- Drag layer ---------- */
 
 #drag-layer {

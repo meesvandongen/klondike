@@ -105,7 +105,7 @@ function attachLinuxDisplay(win) {
   });
   createInterface({ input: host.stdout }).on("line", (line) => {
     if (/^\d+$/.test(line)) win.sendGlobalEvent("solitaireTap", Number(line));
-    else if (/^(?:[a-z]+|drop \d+ \d+)$/.test(line)) win.sendGlobalEvent("command", line);
+    else if (/^(?:[a-z]+|drop \d+ \d+|hover \d+)$/.test(line)) win.sendGlobalEvent("command", line);
   });
   win.on("-lynx-message", (name, data) => {
     if (name === "board") host.stdin.write(JSON.stringify(data) + "\n");

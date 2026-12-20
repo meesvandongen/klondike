@@ -9,6 +9,7 @@ import * as spider from "../src/spider/game";
 import * as pyramid from "../src/pyramid/game";
 import * as tripeaks from "../src/tripeaks/game";
 import * as hearts from "../src/hearts/game";
+import { alternatingBuildRule as klondikeHighlight } from "../src/shared/highlightRules";
 
 for (const [level, difficulty] of levels.entries()) {
   void test(difficulty + " applies per-game rules", () => {
@@ -141,4 +142,62 @@ void test("tabs, difficulty choices and labels stay centered for every selection
         }
       }
     }
+});
+
+void test("hover highlights draw coloured frames without breaking drag runs", () => {
+  const state = klondike.newState();
+  const card = (rank, suit) => ({ rank, suit, faceUp: true, id: rank + suit });
+  state.tableau = [
+    [card("7", "S"), card("6", "H")],
+    [card("8", "H")],
+    [card("6", "D")],
+    [card("5", "C")],
+    [],
+    [],
+    [],
+  ];
+  const focus = card("6", "H");
+  const rule = klondikeHighlight;
+  const {
+    board: { layers },
+  } = buildBoard({
+    game: "klondike",
+    title: "Klondike",
+    state,
+    options: profile("klondike"),
+    draggable: true,
+    validRun: klondike.isValidSequence,
+    seconds: 0,
+    highlight: (c) => (c.id === focus.id ? null : rule(focus, c)),
+  });
+  const frames = layers.filter((l) => l.art?.startsWith("glow")).map((l) => l.art);
+  assert.deepEqual(frames.sort((a, b) => a.localeCompare(b)), ["glowFrom", "glowMatch", "glowOnto"]);
+  assert.equal(layers.filter((l) => l.art?.startsWith("tint")).length, 3);
+  assert.ok(layers.filter((l) => /^(glow|tint)/.test(l.art)).every((l) => l.id == null));
+  const faces = layers.filter((l) => l.ref?.pile === "tableau");
+  assert.deepEqual(faces[0].run, [faces[0].id, faces[1].id]);
+  assert.deepEqual(faces[1].card, { id: "6H", rank: "6", suit: "H", faceUp: true });
+});
+
+void test("options keep a centred toggle row including the highlight switch", () => {
+  for (const game of ["klondike", "freecell", "spider", "hearts"]) {
+    const options = profile(game);
+    const { board } = buildBoard({
+      game,
+      title: game,
+      state: dealGame(game, { klondike, freecell, spider, hearts }[game], options),
+      options,
+      draft: options,
+      page: "options",
+      command() {},
+      change() {},
+      seconds: 0,
+    });
+    const row = board.layers.filter((l) => l.y === 326 && l.art);
+    const left = Math.min(...row.map((l) => l.x));
+    const right = Math.max(...row.map((l) => l.x + l.w));
+    assert.equal(left + right, 900);
+    const labels = board.layers.filter((l) => l.y === 333).map((l) => l.text);
+    assert.equal(labels.includes("Highlight: on"), game !== "hearts");
+  }
 });

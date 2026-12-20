@@ -75,7 +75,10 @@ press = None
 
 
 def start(event):
-    global press
+    global press, hovered
+    if hovered is not None:
+        hovered = None
+        print("hover", flush=True)
     action = target(event)
     if action is None:
         return
@@ -133,8 +136,28 @@ def keyboard(event):
         print(command, flush=True)
 
 
+hovered = None
+
+
 def hover(event):
-    canvas.configure(cursor="hand2" if target(event) is not None else "")
+    global hovered
+    action = target(event)
+    canvas.configure(cursor="hand2" if action is not None else "")
+    # Report the face-up card under the mouse; the game delays and draws highlights.
+    card = None
+    if action is not None and board:
+        card = next((action for layer in board["layers"]
+                     if str(layer.get("id")) == action and "card" in layer), None)
+    if card != hovered:
+        hovered = card
+        print("hover" if card is None else f"hover {card}", flush=True)
+
+
+def leave(event):
+    global hovered
+    if hovered is not None:
+        hovered = None
+        print("hover", flush=True)
 
 
 def receive(fd, mask):
@@ -175,5 +198,6 @@ canvas.bind("<B1-Motion>", move)
 canvas.bind("<ButtonRelease-1>", release)
 root.bind("<KeyPress>", keyboard)
 canvas.bind("<Motion>", hover)
+canvas.bind("<Leave>", leave)
 root.createfilehandler(sys.stdin.fileno(), tk.READABLE, receive)
 root.mainloop()

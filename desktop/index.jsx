@@ -6,6 +6,7 @@ import * as pyramid from "../src/pyramid/game";
 import * as tripeaks from "../src/tripeaks/game";
 import * as hearts from "../src/hearts/game";
 import { pickPass, pickPlay } from "../src/hearts/ai";
+import * as rulesOf from "../src/shared/highlightRules";
 import { game, windowOptions } from "./output/game.json";
 import "./table.css";
 import { buildBoard } from "./board";
@@ -16,6 +17,14 @@ import art from "./output/art.json";
 const rules = { klondike, freecell, spider, pyramid, tripeaks, hearts }[game];
 const suits = { H: "♥", D: "♦", S: "♠", C: "♣" };
 const describe = (ref) => ref.pile + " " + (ref.index + 1);
+// Which cards to highlight around the card the mouse rests on.
+const highlightRule = {
+  klondike: () => rulesOf.alternatingBuildRule,
+  freecell: () => rulesOf.alternatingBuildRule,
+  spider: () => rulesOf.anySuitBuildRule,
+  pyramid: () => rulesOf.pairsTo13Rule,
+  tripeaks: (state) => rulesOf.adjacentRankRule(() => state.wrap),
+}[game];
 const same = (a, b) => a?.pile === b.pile && a.index === b.index && a.cardIndex === b.cardIndex;
 
 function App() {
@@ -41,6 +50,23 @@ function Game({ initial }) {
   const [, refresh] = useState(0);
   const [input] = useState(createInput);
   const [drag, paint] = useState(null);
+  // The card highlighted around, and the pending timer that will set it.
+  const [focus, setFocus] = useState(null);
+  const [hover] = useState(() => ({ id: null, timer: null }));
+  function unhover() {
+    clearTimeout(hover.timer);
+    hover.timer = null;
+    hover.id = null;
+    setFocus(null);
+  }
+  function rest(c) {
+    if ((c?.id ?? null) === hover.id) return;
+    unhover();
+    if (!c || !options.highlight || !highlightRule || page) return;
+    hover.id = c.id;
+    hover.timer = setTimeout(() => setFocus(c), rulesOf.HOVER_DELAY_MS);
+  }
+  useEffect(() => () => clearTimeout(hover.timer), []);
   const draggable = !!rules.autoMove;
   const complete = () => (game === "hearts" ? state.phase === "done" : rules.isWon(state));
   const elapsed = () =>
@@ -56,6 +82,7 @@ function Game({ initial }) {
   }
 
   function update(ok, next = null, automatic = true, prefs = options) {
+    unhover();
     select(next);
     notify(ok ? "" : "That move is unavailable");
     if (ok && !next && automatic && prefs.auto && rules.safeAutoStep) {
@@ -185,6 +212,11 @@ function Game({ initial }) {
     setState(dealGame(game, rules, prefs));
   }
   function command(key) {
+    if (key === "hover" || key.startsWith("hover ")) {
+      // The Linux host reports the card under the mouse by its tap id.
+      const id = Number(key.slice(6));
+      return rest(board.layers.find((l) => key.length > 5 && l.id === id && l.card)?.card);
+    }
     if (input.dragging) {
       if (key === "close") {
         cancel();
@@ -192,6 +224,7 @@ function Game({ initial }) {
       return;
     }
     if (["options", "stats", "help"].includes(key)) {
+      unhover();
       if (!page) edit(options);
       show(key);
       return;
@@ -254,6 +287,11 @@ function Game({ initial }) {
     change: (patch) => edit({ ...draft, ...patch }),
     validRun: rules.isValidSequence || rules.isMovableRun,
     emphasis: won || !!message,
+    highlight: (() => {
+      if (!focus || page || !options.highlight || !highlightRule) return null;
+      const rule = highlightRule(state);
+      return (c) => (c.id === focus.id ? null : rule(focus, c));
+    })(),
     state,
     selected,
     status: passing
@@ -289,12 +327,23 @@ function Game({ initial }) {
     return tablePoint(event, scale, offset);
   }
   function start(layer, event) {
+    unhover();
     if (event.detail?.button === 2 || event.button === 2) return;
     input.start(layer, point(event));
   }
   function move(event) {
-    const next = input.move(point(event));
+    const at = point(event);
+    if (!input.pressing) return at && rest(cardAt(at.x, at.y));
+    const next = input.move(at);
     if (next) paint(next);
+  }
+  function cardAt(x, y) {
+    for (let i = board.layers.length - 1; i >= 0; i--) {
+      const l = board.layers[i];
+      if (l.id != null && x >= l.x && x <= l.x + l.w && y >= l.y && y <= l.y + l.h)
+        return l.card ?? null;
+    }
+    return null;
   }
   function release(event) {
     const result = input.release(point(event), Date.now());
@@ -305,6 +354,7 @@ function Game({ initial }) {
     if (target != null) command("drop " + result.layer.id + " " + target);
   }
   function cancel() {
+    unhover();
     input.cancel();
     paint(null);
   }

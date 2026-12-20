@@ -2,7 +2,7 @@
 import { rowColOf } from "../src/pyramid/game";
 import { LAYOUT, isAvailable } from "../src/tripeaks/game";
 
-import { levels, descriptions, help, clock } from "./controls";
+import { levels, descriptions, help, hoverHelp, clock } from "./controls";
 const cream = "#fff8e6",
   gold = "#f4ca83",
   muted = "#b1cbd9";
@@ -58,6 +58,7 @@ export function buildBoard(model) {
 
   const { options, page, command, change, draft } = model;
   const auto = game === "klondike" || game === "freecell";
+  const highlights = game !== "hearts";
   metric("TIME", clock(model.seconds), 478);
   layers[layers.length - 1].timer = true;
   button(
@@ -95,33 +96,23 @@ export function buildBoard(model) {
         ),
       );
       line(descriptions[game][levels.indexOf(draft.difficulty)], 268, gold);
+      // Rule toggles share one centred row.
+      const toggles = [];
       if (game === "klondike")
-        button(
-          "Draw " + draft.draw,
-          null,
-          318,
-          bind(() => change({ draw: draft.draw === 1 ? 3 : 1 })),
-          true,
-          326,
-        );
+        toggles.push(["Draw " + draft.draw, () => change({ draw: draft.draw === 1 ? 3 : 1 })]);
       if (game === "hearts")
-        button(
+        toggles.push([
           draft.targetScore + " points",
-          null,
-          391,
-          bind(() => change({ targetScore: draft.targetScore === 100 ? 50 : 100 })),
-          true,
-          326,
-        );
-      if (auto)
-        button(
-          "Auto: " + (draft.auto ? "on" : "off"),
-          null,
-          game === "klondike" ? 464 : 391,
-          bind(() => change({ auto: !draft.auto })),
-          true,
-          326,
-        );
+          () => change({ targetScore: draft.targetScore === 100 ? 50 : 100 }),
+        ]);
+      if (auto) toggles.push(["Auto: " + (draft.auto ? "on" : "off"), () => change({ auto: !draft.auto })]);
+      if (highlights)
+        toggles.push([
+          "Highlight: " + (draft.highlight ? "on" : "off"),
+          () => change({ highlight: !draft.highlight }),
+        ]);
+      const rowLeft = 450 - (toggles.length * 118 + (toggles.length - 1) * 28) / 2;
+      toggles.forEach(([label, fn], i) => button(label, null, rowLeft + i * 146, bind(fn), true, 326));
       line("CARD SIZE", 394, muted, 12);
       button(
         "−",
@@ -189,19 +180,32 @@ export function buildBoard(model) {
       );
       line("Ctrl / ⌘   +   −   0     Zoom in, out or reset", 454);
       if (auto) line("Ctrl / ⌘ A   Toggle safe auto-play", 496);
+      if (highlights) {
+        line("HOVER", 548, muted, 12);
+        line(hoverHelp[game], 580);
+      }
     }
     return { board: { title, layers, newGame }, actions };
   }
   const cards = [];
   const scale = options.zoom / 100;
+  // The sprite layer of the most recent card(), which drag and hover use.
+  let face = null;
   function card(x, y, c, empty, tap, active = false) {
     const id = bind(tap);
     function sprite(name, w, h, action) {
       image(name, x + 40 - (w * scale) / 2, y + 55 - (h * scale) / 2, w * scale, h * scale, action);
     }
+    // Hover highlight: a coloured frame like the selection's, plus a light tint.
+    const hl = !active && c?.faceUp ? model.highlight?.(c) : null;
+    const kind = hl ? hl[0].toUpperCase() + hl.slice(1) : null;
     if (c || empty === "back") sprite("shadow", 88, 118);
     if (active) sprite("active", 86, 116, id);
+    else if (kind) sprite("glow" + kind, 86, 116);
     sprite(c ? (c.faceUp ? c.rank + c.suit : "back") : empty, 80, 110, id);
+    face = layers[layers.length - 1];
+    if (c?.faceUp) face.card = { id: c.id, rank: c.rank, suit: c.suit, faceUp: true };
+    if (kind) sprite("tint" + kind, 80, 110);
     return id;
   }
   function pile(x, y, c, empty, pile, index, cardIndex) {
@@ -210,7 +214,7 @@ export function buildBoard(model) {
       selected?.pile === pile && selected.index === index && selected.cardIndex === cardIndex;
     card(x, y, c, empty, () => choose(ref, c), active);
     if (model.draggable) {
-      const layer = layers[layers.length - 1];
+      const layer = face;
       cards.push(layer);
       layer.ref = ref;
       if (c?.faceUp) layer.run = [layer.id];

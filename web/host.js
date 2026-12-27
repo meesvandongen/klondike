@@ -1,0 +1,31 @@
+// Runs the desktop game bundle in a browser, providing what desktop/main.cjs
+// provides natively: saved profiles and keyboard commands.
+import "./static/js/client.js";
+
+const game = document.body.dataset.game;
+const key = "solitaire:" + game;
+const view = document.createElement("lynx-view");
+view.nativeModulesMap = { bridge: new URL("bridge.js", import.meta.url).href };
+view.onNativeModulesCall = (name, data) => {
+  try {
+    if (name === "loadProfile")
+      view.sendGlobalEvent("profile", [localStorage.getItem(key) || "{}"]);
+    if (name === "saveProfile") localStorage.setItem(key, JSON.stringify(data));
+  } catch (error) {
+    // Storage can be blocked. The game still plays, without saved records.
+    console.warn(error.message);
+    if (name === "loadProfile") view.sendGlobalEvent("profile", ["{}"]);
+  }
+};
+view.url = new URL("main.web.bundle", location.href).href;
+document.body.append(view);
+
+const plain = { F1: "help", F2: "new", h: "hint", Escape: "close", Enter: "save" };
+const chord = { z: "undo", a: "auto", "+": "in", "=": "in", "-": "out", 0: "reset", ",": "options", i: "stats" };
+addEventListener("keydown", (event) => {
+  const name = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+  const map = event.ctrlKey || event.metaKey ? chord : plain;
+  if (!Object.hasOwn(map, name)) return;
+  event.preventDefault();
+  view.sendGlobalEvent("command", [map[name]]);
+});

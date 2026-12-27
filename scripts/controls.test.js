@@ -2,7 +2,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildBoard } from "../desktop/board";
 import { createInput, tablePoint } from "../desktop/input";
-import { profile, levels, dealGame, dropTarget, clock } from "../desktop/controls";
+import {
+  profile,
+  levels,
+  dealGame,
+  dropTarget,
+  clock,
+  flightProgress,
+  flightTime,
+} from "../desktop/controls";
 import * as klondike from "../src/klondike/game";
 import * as freecell from "../src/freecell/game";
 import * as spider from "../src/spider/game";
@@ -200,4 +208,40 @@ void test("options keep a centred toggle row including the highlight switch", ()
     const labels = board.layers.filter((l) => l.y === 333).map((l) => l.text);
     assert.equal(labels.includes("Highlight: on"), game !== "hearts");
   }
+});
+
+void test("a card in flight leaves its foundation until it lands", () => {
+  const card = (rank, suit) => ({ rank, suit, faceUp: true, id: rank + suit });
+  const state = freecell.newState();
+  state.tableau = [[], [], [], [], [], [], [], []];
+  state.foundations = [[card("A", "S"), card("2", "S")], [card("A", "H")], [], []];
+  const draw = (progress) =>
+    buildBoard({
+      game: "freecell",
+      title: "FreeCell",
+      state,
+      options: profile("freecell"),
+      draggable: true,
+      validRun: freecell.isValidSequence,
+      seconds: 0,
+      flights: [
+        { card: card("2", "S"), from: { x: 0, y: 297 }, progress },
+        { card: card("A", "H"), from: { x: 0, y: 297 }, progress },
+      ],
+    }).board.layers;
+  const half = draw(0.5);
+  const faces = half.filter((l) => l.card);
+  assert.deepEqual(
+    faces.map((l) => l.card.id),
+    ["AS", "AH", "2S"],
+  );
+  // The flying cards are over the table, halfway there, and cannot be clicked.
+  assert.deepEqual(faces[1].at, { x: 277, y: 197 });
+  assert.deepEqual(faces[2].at, { x: 229, y: 197 });
+  assert.ok(faces.slice(1).every((l) => l.id == null));
+  // The second foundation shows an empty slot while its ace is on the way.
+  assert.ok(half.filter((l) => l.art).every((l) => !l.art.includes("undefined")));
+  assert.equal(flightProgress(0, 2, 0), 0);
+  assert.equal(flightProgress(1, 2, flightTime(2)), 1);
+  assert.ok(flightTime(52) < 2000);
 });

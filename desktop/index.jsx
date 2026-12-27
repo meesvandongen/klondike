@@ -10,7 +10,14 @@ import * as rulesOf from "../src/shared/highlightRules";
 import { game, windowOptions } from "./output/game.json";
 import "./table.css";
 import { buildBoard } from "./board";
-import { profile, maxZoom, dealGame, dropTarget } from "./controls";
+import {
+  profile,
+  maxZoom,
+  dealGame,
+  dropTarget,
+  flightProgress,
+  flightTime,
+} from "./controls";
 import { createInput, tablePoint } from "./input";
 import art from "./output/art.json";
 
@@ -68,6 +75,20 @@ function Game({ initial }) {
   }
   useEffect(() => () => clearTimeout(hover.timer), []);
   const draggable = !!rules.autoMove;
+  // Cards gliding to a foundation, and where the last frame drew everything.
+  const [flight, fly] = useState(null);
+  const [shown] = useState(() => ({ at: new Map(), founded: new Set() }));
+  useEffect(() => {
+    if (!flight) return;
+    const timer = setInterval(() => {
+      if (Date.now() - flight.start >= flightTime(flight.cards.length)) fly(null);
+      else refresh((n) => n + 1);
+    }, 30);
+    return () => clearInterval(timer);
+  }, [flight]);
+  const founded = () => state.foundations?.flat() ?? [];
+  const positions = (layers) =>
+    new Map(layers.filter((l) => l.card).map((l) => [l.card.id, l.at]));
   const complete = () => (game === "hearts" ? state.phase === "done" : rules.isWon(state));
   const elapsed = () =>
     Math.max(0, Math.floor(((state.finishedAt || Date.now()) - state.startedAt) / 1000));
@@ -81,14 +102,40 @@ function Game({ initial }) {
     NativeModules.bridge.send("saveProfile", data);
   }
 
-  function update(ok, next = null, automatic = true, prefs = options) {
+  function update(ok, next = null, automatic = true, prefs = options, dragged = null) {
     unhover();
     select(next);
     notify(ok ? "" : "That move is unavailable");
-    if (ok && !next && automatic && prefs.auto && rules.safeAutoStep) {
-      while (rules.safeAutoStep(state)) {
-        /* Each step fills one foundation slot. */
+    if (!automatic) fly(null);
+    else if (ok && !next) {
+      // Note where each card was before the game moved it to a foundation.
+      const cards = [];
+      const seen = new Set(shown.founded);
+      const arrive = (from) => {
+        for (const card of founded()) {
+          if (seen.has(card.id)) continue;
+          seen.add(card.id);
+          if (card.id !== dragged && from.has(card.id))
+            cards.push({ card, from: from.get(card.id) });
+        }
+      };
+      arrive(shown.at);
+      if (prefs.auto && rules.safeAutoStep) {
+        const table = () =>
+          positions(
+            buildBoard({
+              game,
+              title: windowOptions.title,
+              state,
+              options: prefs,
+              draggable,
+              validRun: rules.isValidSequence || rules.isMovableRun,
+              seconds,
+            }).board.layers,
+          );
+        for (let from = table(); rules.safeAutoStep(state); from = table()) arrive(from);
       }
+      if (cards.length) fly({ cards, start: Date.now() });
     }
     if (ok && state.moves && !state.counted) {
       state.counted = true;
@@ -208,6 +255,7 @@ function Game({ initial }) {
     show("");
     select(null);
     notify("");
+    fly(null);
     tick(0);
     setState(dealGame(game, rules, prefs));
   }
@@ -272,7 +320,8 @@ function Game({ initial }) {
       const [, from, to] = key.split(" ").map(Number);
       const src = board.layers.find((l) => l.id === from && l.run);
       const dst = board.layers.find((l) => l.id === to && l.ref);
-      if (src && dst && !src.run.includes(to)) update(rules.move(state, src.ref, dst.ref));
+      if (src && dst && !src.run.includes(to))
+        update(rules.move(state, src.ref, dst.ref), null, true, options, src.card.id);
     }
   }
   const { board, actions } = buildBoard({
@@ -287,6 +336,10 @@ function Game({ initial }) {
     change: (patch) => edit({ ...draft, ...patch }),
     validRun: rules.isValidSequence || rules.isMovableRun,
     emphasis: won || !!message,
+    flights: flight?.cards.map((f, i) => ({
+      ...f,
+      progress: flightProgress(i, flight.cards.length, Date.now() - flight.start),
+    })),
     highlight: (() => {
       if (!focus || page || !options.highlight || !highlightRule) return null;
       const rule = highlightRule(state);
@@ -309,6 +362,8 @@ function Game({ initial }) {
     deal: () => update(rules.dealFromStock(state)),
     remove: (index) => update(tripeaks.removeTableau(state, index)),
   });
+  shown.at = positions(board.layers);
+  shown.founded = new Set(founded().map((c) => c.id));
   useEffect(() => {
     const events = lynx.getJSModule("GlobalEventEmitter");
     const tap = (id) => actions[id]?.();

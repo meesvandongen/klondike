@@ -78,6 +78,16 @@ export function dealGame(game, rules, options) {
   });
 }
 
+// Cards sent to a foundation glide there one after another. A long finish is
+// squeezed so it never takes much more than a second and a half.
+export const FLIGHT_MS = 260;
+const stagger = (count) => Math.min(120, 1500 / count);
+export const flightTime = (count) => FLIGHT_MS + stagger(count) * (count - 1);
+export function flightProgress(index, count, elapsed) {
+  const t = Math.max(0, Math.min(1, (elapsed - index * stagger(count)) / FLIGHT_MS));
+  return t * t * (3 - 2 * t);
+}
+
 export function clock(seconds) {
   return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
 }

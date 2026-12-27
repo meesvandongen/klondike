@@ -1,8 +1,8 @@
 /* ---------- Hover highlight rules ----------
  *
  * Which cards relate to the card under the mouse. Plain functions with
- * no UI dependencies, shared by the web games (shared/highlight.ts) and
- * the desktop renderer (desktop/board.js).
+ * no UI dependencies, used by
+ * the renderer (desktop/board.js).
  *
  *   "match" (blue)   — same rank
  *   "onto"  (green)  — a card it can be played on or paired with

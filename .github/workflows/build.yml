@@ -69,7 +69,7 @@ jobs:
           if-no-files-found: error
 
   web:
-    name: Build Web Bundle
+    name: Build Web and check Linux
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

@@ -293,7 +293,7 @@ export function autoCompleteStep(state: FreeCellState): boolean {
   return false;
 }
 
-/** Same Vista safety rule as Klondike. */
+/** Same safety rule as Klondike. */
 export function isSafeToAutoPlay(state: FreeCellState, card: Card): boolean {
   const r = rankValue(card.rank);
   if (r <= 2) return true;

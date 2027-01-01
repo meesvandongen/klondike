@@ -110,7 +110,9 @@ function Table({ app }) {
   useEffect(() => {
     if (!foeToMove) return;
     const dots = setInterval(redraw, 300);
-    const timer = setTimeout(() => act(() => foeMove(app)), 900);
+    // Let your own word finish landing before the answer comes.
+    const landing = Math.max(0, ...app.effects.filter((e) => e.kind === "hit").map((e) => e.start + 600 - Date.now()));
+    const timer = setTimeout(() => act(() => foeMove(app)), Math.max(900, landing + 500));
     return () => {
       clearInterval(dots);
       clearTimeout(timer);
@@ -232,7 +234,8 @@ function Table({ app }) {
             bindtouchstart: layer.run ? (event) => start(layer, event) : undefined,
             "pointer-events": id == null ? "none" : "auto",
           };
-          const motion = layer.motion ? " " + layer.motion : "";
+          // Decorations (outlines, previews, tooltips, effects) must not catch the mouse.
+          const motion = (layer.motion ? " " + layer.motion : "") + (id == null ? " ghost" : "");
           if (box)
             return (
               <view
@@ -259,7 +262,7 @@ function Table({ app }) {
             <text
               key={"t" + i}
               // Headings and tile letters get the chunkier face.
-              className={"layer copy line " + (size >= 15 || text.length <= 2 ? "head" : "body")}
+              className={"layer copy line " + (size >= 15 || text.length <= 2 ? "head" : "body") + motion}
               style={{
                 ...style,
                 color,

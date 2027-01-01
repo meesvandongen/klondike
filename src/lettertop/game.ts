@@ -9,6 +9,7 @@ import type { Difficulty, Reward, Run } from "./run";
 import { int, type Rng } from "./rng";
 import type { Tile } from "./tiles";
 import type { Dictionary, Lang } from "./words";
+import * as fx from "./fx";
 
 export type Screen =
   | "title"
@@ -60,14 +61,17 @@ export type Sound =
   | "win"
   | "lose"
   | "coin"
-  | "ice";
+  | "ice"
+  | "thud";
 
 export interface Effect {
-  kind: "foeTiles" | "mine" | "hit" | "hurt" | "confetti" | "banner" | "info";
+  kind: "foeTiles" | "mine" | "hit" | "hurt" | "confetti" | "banner" | "info" | "avalanche" | "phoenix" | "glint" | "arm";
   start: number;
   duration: number;
   value?: string;
   cells?: number[];
+  /** What a health bar showed before the blow. */
+  from?: number;
 }
 
 export interface App {
@@ -166,8 +170,12 @@ export function newApp(
   };
 }
 
-const effect = (app: App, kind: Effect["kind"], duration: number, extra?: Partial<Effect>) =>
-  app.effects.push({ kind, start: Date.now(), duration, ...extra });
+const effect = (app: App, kind: Effect["kind"], duration: number, extra?: Partial<Effect>, delay = 0) =>
+  app.effects.push({ kind, start: Date.now() + delay, duration, ...extra });
+
+const disarm = (app: App) => (app.effects = app.effects.filter((e) => e.kind !== "arm"));
+/** Whether the hint button is waiting for its second tap. */
+export const hintArmed = (app: App) => app.effects.some((e) => e.kind === "arm");
 
 /** A passing notice; it closes itself. */
 function tell(app: App, text: Text) {
@@ -184,6 +192,7 @@ function clearHands(app: App) {
   app.blank = null;
   app.message = null;
   app.cache = null;
+  disarm(app);
 }
 
 function go(app: App, screen: Screen) {
@@ -323,6 +332,7 @@ function place(app: App, tile: Tile, cell: number, as?: string) {
     app.modal = "blank";
     return false;
   }
+  disarm(app);
   app.pending.push({ cell, tile, as: as ?? tile.letter });
   app.message = null;
   app.info = null;
@@ -504,11 +514,16 @@ export function play(app: App) {
   }
   app.info = null;
   const cells = app.pending.map((p) => p.cell);
+  const before = duel.foe.hp;
   if (!duels.playWord(duel, app.pending, result, run?.rng ?? app.rng, run ?? undefined)) return;
   clearHands(app);
   const points = result.total;
   effect(app, "mine", 450, { cells });
-  if (duel.mode === "combat") effect(app, "hit", 1100, { value: "-" + points });
+  // The blow lands once the word has flown across to its target.
+  if (duel.mode === "combat") {
+    effect(app, "hit", fx.AFTERMATH + 300, { value: "-" + points, cells, from: before }, fx.FLIGHT.mine);
+    app.sounds.push("thud");
+  }
   app.sounds.push(points >= 30 ? "big" : "word");
   if (run) run.words++;
   const word = result.words[0].word;
@@ -525,7 +540,7 @@ export function play(app: App) {
 
 function finishSound(app: App, duel: Duel) {
   app.sounds.push(duel.over === "lost" ? "lose" : "win");
-  if (duel.over === "won") effect(app, "confetti", 2200);
+  if (duel.over === "won") effect(app, "confetti", 2200, {}, duel.mode === "combat" ? fx.FLIGHT.mine : 0);
 }
 
 export function pass(app: App) {
@@ -562,15 +577,23 @@ export function swap(app: App) {
 export function foeMove(app: App) {
   const { duel, run } = app.saved;
   if (!duel || duel.over || duel.toMove !== 1) return;
+  const before = run?.warmth;
   duels.foeTurn(duel, app.dict(duel.lang), run?.rng ?? app.rng, run ?? undefined, bossRule(duel));
   app.cache = null;
   const last = duel.last;
   if (last?.who === 1) {
     effect(app, "foeTiles", 700, { cells: last.cells });
-    if (duel.mode === "combat") effect(app, "hurt", 1100, { value: "-" + last.points });
+    if (duel.mode === "combat") {
+      effect(app, "hurt", fx.AFTERMATH + 300, { value: "-" + last.points, cells: last.cells, from: before }, fx.FLIGHT.foe);
+      app.sounds.push("thud");
+    }
     app.sounds.push("hurt");
   }
-  if (duel.note === "avalanche") app.sounds.push("ice");
+  if (duel.note === "phoenix") effect(app, "phoenix", 900, {}, fx.FLIGHT.foe);
+  if (duel.note === "avalanche") {
+    effect(app, "avalanche", 1000, {}, last?.who === 1 ? fx.FLIGHT.foe : 0);
+    app.sounds.push("ice");
+  }
   if (duel.over) finishSound(app, duel);
 }
 
@@ -578,6 +601,12 @@ export function foeMove(app: App) {
 export function hint(app: App) {
   const { duel, run } = app.saved;
   if (!duel || !run || !myTurn(app) || !run.hints) return;
+  // Hints are few, so one tap only asks.
+  if (!hintArmed(app)) {
+    effect(app, "arm", 4000);
+    app.sounds.push("tap");
+    return;
+  }
   const move = duels.insight(duel, app.dict(duel.lang), bossRule(duel));
   if (!move) {
     app.message = ["Zelfs een hint ziet niets. Ruil je rek.", "Even a hint sees nothing. Swap your rack."];
@@ -586,6 +615,8 @@ export function hint(app: App) {
   recall(app);
   app.pending = move.placements.map((p) => ({ ...p }));
   run.hints--;
+  disarm(app);
+  effect(app, "glint", 900, { cells: app.pending.map((p) => p.cell) });
   app.sounds.push("coin");
   app.cache = null;
 }

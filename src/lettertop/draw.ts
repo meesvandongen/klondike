@@ -171,10 +171,13 @@ export function canvas() {
       if (ws[col] > 0 && hs[row] > 0) image("panel_" + frame + "_" + slice, xs[col], ys[row], ws[col], hs[row], id);
     }
   }
-  function bar(x: number, y: number, w: number, value: number, max: number, color: string) {
+  function bar(x: number, y: number, w: number, value: number, max: number, color: string, ghost = value) {
     box(x - 1, y - 1, w + 2, 18, { fill: "#d8a95c", to: "#7a5428", radius: 9 });
     box(x + 1, y + 1, w - 2, 14, { fill: "#08182a", radius: 7 });
     const part = Math.max(0, Math.min(1, value / Math.max(1, max)));
+    // What was just lost, draining away behind.
+    const trail = Math.max(0, Math.min(1, ghost / Math.max(1, max)));
+    if (trail > part) box(x + 2, y + 2, (w - 4) * trail, 12, { fill: "#b96a55", radius: 6 });
     if (part > 0) {
       const filled = Math.max(10, (w - 4) * part);
       box(x + 2, y + 2, filled, 12, { fill: color, radius: 6 });

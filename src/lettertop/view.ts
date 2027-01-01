@@ -4,8 +4,9 @@ import { charm, charms, foes, regions, say } from "./content";
 import type { Foe, Text } from "./content";
 import { canvas, cream, gold, green, ink, muted, red, type Canvas, type Layer, type Scene, type Tip } from "./draw";
 import { rackSize, type Duel } from "./duel";
+import { drained, glint, live, progress, shake, smooth, strikes, type Stage } from "./fx";
 import * as game from "./game";
-import type { App, Effect } from "./game";
+import type { App } from "./game";
 import { pages } from "./help";
 import * as runs from "./run";
 import type { Gift, Run } from "./run";
@@ -28,10 +29,9 @@ interface Ctx {
   s: (text: Text) => string;
 }
 
-const progress = (e: Effect, now: number) => Math.max(0, Math.min(1, (now - e.start) / e.duration));
-const smooth = (p: number) => p * p * (3 - 2 * p);
+// view() drops finished effects, so any left still need frames.
 export const effectsRunning = (app: App, now: number) =>
-  app.effects.some((e) => now < e.start + e.duration) ||
+  app.effects.length > 0 ||
   // A card still rising, or a tooltip about to open.
   (!!app.hovered && now - app.hovered.since < 420);
 
@@ -172,18 +172,20 @@ function charmRow(ctx: Ctx, ids: string[], x: number, y: number, size: number, p
   });
 }
 
-/** A lightbulb with the number of hints left this region. */
-function hintButton(ctx: Ctx, run: Run, x: number, y: number) {
-  const { app, c, t } = ctx;
+/** Asks for a second tap, so a hint is never spent by accident. */
+function hintButton(ctx: Ctx, run: Run) {
+  const { app, c, t, now } = ctx;
+  const armed = game.hintArmed(app);
   const able = !!run.hints && game.myTurn(app);
-  const id = c.bind(() => game.hint(app));
-  const icon = c.image("supply_insight", x, y, 52, 52, id);
-  if (!able) icon.alpha = 0.4;
-  c.box(x + 34, y + 34, 22, 22, { fill: "#fff1c9", stroke: "#7a4a10", line: 2, radius: 11 }, id);
-  c.text(run.hints, x + 34, y + 35, 22, 13, ink, id);
-  c.text(t("HINT", "HINT"), x - 10, y + 58, 72, 11, muted, id);
+  c.image("supply_insight", 786, 404, 42, 42).alpha = able ? 1 : 0.4;
+  const label = armed ? t("Ja, gebruik 1", "Yes, use 1") : t("Hint", "Hint") + " (" + run.hints + ")";
+  const id = c.button(label, 737, 454, 140, able ? () => game.hint(app) : null, armed ? "primary" : "secondary", 40, 14);
+  if (armed) {
+    c.text(t("Tik nog een keer", "Tap once more"), 728, 501, 158, 11, gold);
+    const ring = c.box(735, 452, 144, 47, { fill: "#ffd77a00", stroke: gold, line: 2, radius: 12 });
+    ring.alpha = 0.6 + 0.4 * Math.sin(now / 130);
+  }
   c.hover(id, {
-    lift: able ? 4 : 0,
     halo: able,
     tip: { title: t("Hint", "Hint"), body: t("Legt je sterkste woord voor je klaar. Drie per gebied.", "Sets up your strongest word for you. Three per region.") },
   });
@@ -480,7 +482,8 @@ function board(ctx: Ctx, duel: Duel) {
       tx = 60 + (p.x - 60) * q;
       ty = 90 + (p.y - 90) * q - Math.sin(q * Math.PI) * 50;
     }
-    if (mineFx?.cells?.includes(cell)) ty -= Math.sin(progress(mineFx, now) * Math.PI) * 9;
+    const hop = mineFx?.cells?.indexOf(cell) ?? -1;
+    if (hop >= 0) ty -= Math.sin(Math.max(0, Math.min(1, progress(mineFx!, now) * 1.7 - hop * 0.1)) * Math.PI) * 16;
     const art = there.owner ? "tile_foe" : "tile_plain";
     tile(ctx, there, tx + 2, ty + 1, size - 4, null, { as: there.as, art });
     if (lastCells.has(cell)) c.box(tx + 2, ty + size - 5, size - 4, 3, { fill: duel.last!.who ? red : green, radius: 1.5 });
@@ -517,13 +520,6 @@ function board(ctx: Ctx, duel: Duel) {
         spark.alpha = 1 - q;
       }
     });
-    if (duel.last.points >= 20) {
-      const cheer = duel.last.points >= 45 ? t("FENOMENAAL!", "PHENOMENAL!") : duel.last.points >= 30 ? t("FANTASTISCH!", "FANTASTIC!") : t("MOOI!", "NICE!");
-      const fade = q > 0.75 ? (1 - q) / 0.25 : 1;
-      const dy = 235 - smooth(Math.min(1, q * 2)) * 30;
-      c.text(cheer, x + 3, dy + 3, span, 38, "#000000").alpha = fade * 0.6;
-      c.text(cheer, x, dy, span, 38, "#ffd86a").alpha = fade;
-    }
   }
 }
 
@@ -583,9 +579,10 @@ function rack(ctx: Ctx, duel: Duel) {
 function foePanel(ctx: Ctx, duel: Duel) {
   const { app, c, s, t, now } = ctx;
   const foe = game.foeOf(duel);
-  const hurt = app.effects.find((e) => e.kind === "hit");
-  const pleased = app.effects.some((e) => e.kind === "hurt") || duel.over === "lost";
-  const mood: Mood = hurt || duel.over === "won" ? "hurt" : pleased ? "gloat" : "idle";
+  const hurt = live(app, "hit", now);
+  const pleased = !!live(app, "hurt", now) || duel.over === "lost";
+  const flying = app.effects.some((e) => e.kind === "hit" && now < e.start);
+  const mood: Mood = hurt || (duel.over === "won" && !flying) ? "hurt" : pleased ? "gloat" : "idle";
   const shake = hurt ? Math.sin(now / 25) * 6 * (1 - progress(hurt, now)) : 0;
   const classic = duel.mode === "classic";
   c.panel(6, 6, 174, 366, foe.rule && !classic ? "danger" : "wood");
@@ -596,7 +593,8 @@ function foePanel(ctx: Ctx, duel: Duel) {
     c.text(duel.scores[1], 6, 196, 174, 30, cream);
     c.text(t("Rek: ", "Rack: ") + duel.foeRack.length, 6, 240, 174, 12, muted);
   } else {
-    c.bar(22, 182, 142, duel.foe.hp, duel.foe.maxHp, "#d4566a");
+    const health = drained(app, "hit", duel.foe.hp, now);
+    c.bar(22, 182, 142, health.value, duel.foe.maxHp, "#d4566a", health.ghost);
     if (foe.ruleText) {
       c.box(16, 204, 154, 52, { fill: "#5a1f30cc", stroke: "#e38b91", radius: 8 });
       c.paragraph(s(foe.ruleText), 20, 212, 146, 11, cream);
@@ -672,13 +670,14 @@ function scorePanel(ctx: Ctx, duel: Duel) {
     c.text(duel.bag.length, 718, 382, 172, 22, cream);
     return;
   }
-  const hurt = app.effects.find((e) => e.kind === "hurt");
-  const shake = hurt ? Math.sin(now / 22) * 6 * (1 - progress(hurt, now)) : 0;
+  const hurt = live(app, "hurt", now);
+  const jolt = hurt ? Math.sin(now / 22) * 8 * Math.max(0, 1 - progress(hurt, now) * 1.6) : 0;
   c.text(t("WARMTE", "WARMTH"), 718, 278, 172, 10, muted);
-  c.bar(732 + shake, 300, 144, run!.warmth, run!.maxWarmth, "#e8784f");
+  const warmth = drained(app, "hurt", run!.warmth, now);
+  c.bar(732 + jolt, 300, 144, warmth.value, run!.maxWarmth, "#e8784f", warmth.ghost);
   charmRow(ctx, run!.charms, 728, 332, 36, 4);
   if (!run!.charms.length) c.text(t("Geen amuletten", "No charms"), 718, 344, 172, 11, "#6f8799");
-  hintButton(ctx, run!, 781, 446);
+  hintButton(ctx, run!);
 }
 
 function duelScreen(ctx: Ctx) {
@@ -690,18 +689,20 @@ function duelScreen(ctx: Ctx) {
   rack(ctx, duel);
   c.button("☰  Menu", 16, 640, 110, () => (app.modal = "menu"));
   infoLine(ctx, 482);
-  // Damage floats up from whoever took it.
-  for (const e of app.effects) {
-    if (e.kind !== "hit" && e.kind !== "hurt") continue;
-    if (duel.mode === "classic") continue;
-    const p = progress(e, now);
-    const x = e.kind === "hit" ? 33 : 747;
-    const y = (e.kind === "hit" ? 110 : 296) - p * 60;
-    const fade = p > 0.7 ? (1 - p) / 0.3 : 1;
-    c.text(e.value!, x + 2, y + 2, 120, 38, "#000000").alpha = fade * 0.65;
-    c.text(e.value!, x, y, 120, 38, e.kind === "hit" ? "#ffd86a" : red).alpha = fade;
-  }
-  if (duel.over) {
+  const stage: Stage = {
+    foe: { x: 93, y: 84 },
+    warmth: { x: 804, y: 308 },
+    board: { x: BOARD.x, y: BOARD.y, span: SIZE * BOARD.cell },
+    cell: cellXY,
+    cellSize: BOARD.cell,
+  };
+  glint(c, app, stage, now);
+  strikes(c, app, stage, now, t, (id) => ctx.s(charm(id).name));
+  // The backdrop is the first layer.
+  shake(c, c.layers, app, now, 1);
+  // Let the last blow land and be seen before the verdict.
+  const landing = app.effects.some((e) => (e.kind === "hit" || e.kind === "hurt") && now < e.start + 700);
+  if (duel.over && !landing) {
     const won = duel.over === "won";
     c.box(-300, -100, 1500, 900, { fill: "#040d1877" });
     c.panel(210, 170, 480, 236, won ? "gold" : "danger");

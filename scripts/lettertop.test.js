@@ -148,7 +148,11 @@ void test("a daily climb is the same mountain and the same letters for everyone"
 void test("a climb survives saving, reloading and finishing a duel", () => {
   const a = duelApp();
   game.hint(a);
+  assert.equal(a.pending.length, 0, "one tap only asks");
+  assert.equal(a.saved.run.hints, 3);
+  game.hint(a);
   assert.ok(a.pending.length > 1);
+  assert.equal(game.hintArmed(a), false);
   assert.equal(a.saved.run.hints, 2);
   game.play(a);
   assert.equal(a.saved.run.words, 1);
@@ -160,6 +164,7 @@ void test("a climb survives saving, reloading and finishing a duel", () => {
     game.foeMove(again);
     assert.ok(again.saved.run.warmth < warmth);
     again.saved.duel.foe.hp = 1;
+    game.hint(again);
     game.hint(again);
     game.play(again);
   }
@@ -193,6 +198,7 @@ void test("nine wins reach the summit", () => {
   for (let win = 1; ; win++) {
     a.saved.duel.foe.hp = 1;
     game.hint(a);
+    game.hint(a);
     a.saved.run.hints = 3;
     game.play(a);
     game.settle(a);
@@ -201,6 +207,17 @@ void test("nine wins reach the summit", () => {
     if (a.screen === "story") game.enterRegion(a);
     game.fight(a);
   }
+});
+
+void test("the verdict waits for the winning blow to land", () => {
+  const a = duelApp();
+  a.saved.duel.foe.hp = 1;
+  game.hint(a);
+  game.hint(a);
+  game.play(a);
+  const verdict = (later) => view(a, Date.now() + later).scene.layers.some((l) => l.text === "Verder");
+  assert.equal(verdict(100), false);
+  assert.equal(verdict(5000), true);
 });
 
 void test("typing, dragging and recalling move tiles between rack and board", () => {

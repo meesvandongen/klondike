@@ -103,6 +103,9 @@ def draw(event=None):
     if board["title"] != "Lettertop":
         canvas.create_line(0, top + 72*scale, width, top + 72*scale, fill="#344b60")
     for item in board["layers"]:
+        # Tk cannot fade, so what is nearly gone is left out.
+        if item.get("alpha", 1) < 0.25:
+            continue
         x = round(left + item["x"] * scale)
         y = round(top + item["y"] * scale)
         w, h = round(item["w"] * scale), round(item["h"] * scale)

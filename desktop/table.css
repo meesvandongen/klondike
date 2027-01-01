@@ -28,6 +28,11 @@
   overflow: visible;
 }
 
+.ghost,
+.ghost * {
+  pointer-events: none;
+}
+
 /* The word game's typefaces; each file is already a bold weight. */
 .copy.head,
 .copy.body {

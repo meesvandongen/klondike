@@ -25,8 +25,10 @@ export interface Run extends Loadout {
   /** The paths open from here; one alone before a boss. */
   routes: Route[];
   chosen: number;
-  /** Foes already beaten in this region. */
-  met: number[];
+  /** What the gentle and the steep path give at each step of this region. */
+  plan: [RewardKind, RewardKind][];
+  /** The paths walked so far in this region. */
+  taken: Route[];
   hints: number;
   words: number;
   bestWord: string;
@@ -76,7 +78,8 @@ export function newRun(options: {
     step: 0,
     routes: [],
     chosen: 0,
-    met: [],
+    plan: [],
+    taken: [],
     charms: [],
     hints: HINTS,
     warmth: maxWarmth,
@@ -87,8 +90,18 @@ export function newRun(options: {
     bestPoints: 0,
     duels: 0,
   };
+  planRegion(run);
   openRoutes(run);
   return run;
+}
+
+/** Decide every reward of a region up front, so the whole way can be seen. */
+export function planRegion(run: Run) {
+  run.taken = [];
+  run.plan = Array.from({ length: STEPS - 1 }, () => [
+    sample(run.rng, ["charm", "workshop"] as const, 1)[0],
+    sample(run.rng, ["strong", "tiles"] as const, 1)[0],
+  ]);
 }
 
 /** Lay out the ways on from here. */
@@ -98,10 +111,12 @@ function openRoutes(run: Run) {
     run.routes = [{ foe: BOSS, steep: false, reward: "strong" }];
     return;
   }
-  const [a, b] = sample(run.rng, [0, 1, 2, 3].filter((i) => !run.met.includes(i)), 2);
+  const met = run.taken.map((route) => route.foe);
+  const [a, b] = sample(run.rng, [0, 1, 2, 3].filter((i) => !met.includes(i)), 2);
+  const [gentle, steep] = run.plan[run.step];
   run.routes = [
-    { foe: a, steep: false, reward: sample(run.rng, ["charm", "workshop"] as const, 1)[0] },
-    { foe: b, steep: true, reward: sample(run.rng, ["strong", "tiles"] as const, 1)[0] },
+    { foe: a, steep: false, reward: gentle },
+    { foe: b, steep: true, reward: steep },
   ];
 }
 
@@ -189,7 +204,7 @@ function offerTiles(run: Run): Gift[] {
 export function winDuel(run: Run): Reward {
   const route = run.routes[run.chosen];
   run.duels++;
-  if (route.foe !== BOSS) run.met.push(route.foe);
+  if (route.foe !== BOSS) run.taken.push(route);
   if (run.charms.includes("thermos")) run.warmth = Math.min(run.maxWarmth, run.warmth + THERMOS);
   // Beating a boss warms you right through.
   if (isBoss(run)) run.warmth = run.maxWarmth;
@@ -245,9 +260,11 @@ export function advance(run: Run): boolean {
   if (higher) {
     run.step = 0;
     run.region++;
-    run.met = [];
     run.hints = HINTS + (run.charms.includes("compass") ? 1 : 0);
   }
-  if (run.region < REGIONS) openRoutes(run);
+  if (run.region < REGIONS) {
+    if (higher) planRegion(run);
+    openRoutes(run);
+  }
   return higher;
 }

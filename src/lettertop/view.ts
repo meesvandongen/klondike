@@ -350,39 +350,40 @@ function storyScreen(ctx: Ctx) {
 
 const rewardLooks: Record<RewardKind, { name: Text; about: Text; art: string }> = {
   charm: { name: ["Amulet", "Charm"], about: ["Kies 1 van 3 amuletten", "Pick 1 of 3 charms"], art: "charm_pebble" },
-  workshop: { name: ["Werkbank", "Workbench"], about: ["Een steen wegdoen, verdubbelen of vasthouden", "Remove, double or keep a tile"], art: "tile_plain" },
+  workshop: { name: ["Werkbank", "Workbench"], about: ["Een steen wegdoen, verdubbelen of vasthouden", "Remove, double or keep a tile"], art: "work_double" },
   strong: { name: ["Sterk amulet", "Strong charm"], about: ["Kies 1 van 3 sterke of zeldzame amuletten", "Pick 1 of 3 strong or rare charms"], art: "charm_summit" },
   tiles: { name: ["Magische steen", "Magic tile"], about: ["Kies 1 van 3 bijzondere stenen voor je tas", "Pick 1 of 3 special tiles for your bag"], art: "tile_flame" },
 };
 
 /** Everything a path asks and gives, so the choice is an open one. */
-function routeCard(ctx: Ctx, run: Run, route: Route, index: number, x: number) {
+function routeCard(ctx: Ctx, run: Run, route: Route, index: number, y: number) {
   const { app, c, s, t } = ctx;
   const boss = runs.isBoss(run);
   const foe = foes[run.region][route.foe];
   const stats = runs.foeFor(run, route);
   const reward = rewardLooks[route.reward];
   const start = c.layers.length;
-  const id = cardFrame(ctx, x, 70, 258, 490, () => game.fight(app, index), route.steep || boss);
+  const x = 478;
+  const tough = route.steep || boss;
+  const id = cardFrame(ctx, x, y, 406, 240, () => game.fight(app, index), tough);
   const title = boss ? t("DE BAAS", "THE BOSS") : route.steep ? t("STEIL PAD", "STEEP PATH") : t("RUSTIG PAD", "GENTLE PATH");
-  c.text(title, x, 88, 258, 16, route.steep || boss ? red : green, id);
-  c.image(foeArt(foe, "idle"), x + 69, 112, 120, 120, id);
-  c.paragraph(s(foe.name), x + 12, 236, 234, 17, gold, id);
-  if (foe.ruleText) c.paragraph(s(foe.ruleText), x + 16, 262, 226, 11, cream, id);
+  c.text(title, x + 16, y + 16, 374, 14, tough ? red : green, id);
+  c.image(foeArt(foe, "idle"), x + 18, y + 40, 92, 92, id);
+  c.paragraph(s(foe.name), x + 12, y + 136, 104, 13, gold, id);
   const rows: [string, string][] = [
     [t("Leven", "Health"), String(stats.maxHp)],
     [t("Aanval", "Attack"), "± " + runs.attackOf(stats) + t(" warmte per beurt", " warmth a turn")],
   ];
   rows.forEach(([label, value], i) => {
-    c.box(x + 14, 296 + i * 30, 230, 26, { fill: "#ffffff12", radius: 8 }, id);
-    c.text(label, x + 24, 301 + i * 30, 70, 12, muted, id, "left");
-    c.text(value, x + 84, 300 + i * 30, 154, 13, cream, id);
+    c.box(x + 126, y + 42 + i * 30, 262, 26, { fill: "#ffffff12", radius: 8 }, id);
+    c.text(label, x + 136, y + 47 + i * 30, 70, 12, muted, id, "left");
+    c.text(value, x + 196, y + 46 + i * 30, 186, 13, cream, id);
   });
-  c.text(boss ? t("ALS JE WINT", "IF YOU WIN") : t("BELONING", "REWARD"), x, 368, 258, 11, muted, id);
-  c.image(reward.art, x + 101, 386, 56, 56, id);
-  c.text(s(reward.name), x, 448, 258, 16, gold, id);
-  c.paragraph(s(reward.about), x + 18, 472, 222, 12, cream, id);
-  c.text(t("Kies dit pad", "Take this path"), x, 528, 258, 14, route.steep || boss ? red : green, id);
+  c.image(reward.art, x + 128, y + 110, 52, 52, id);
+  c.text(boss ? t("ALS JE WINT", "IF YOU WIN") : t("BELONING", "REWARD"), x + 188, y + 108, 196, 10, muted, id, "left");
+  c.text(s(reward.name), x + 188, y + 122, 196, 15, gold, id, "left");
+  c.paragraph(s(reward.about), x + 186, y + 144, 202, 11, cream, id, "left");
+  c.text(t("Kies dit pad", "Take this path"), x + 16, y + 200, 374, 15, tough ? red : green, id);
   c.claim(start, id);
 }
 
@@ -401,82 +402,115 @@ function ahead({ t }: Ctx, run: Run) {
   return until + " · " + after;
 }
 
-/** The whole climb, bottom to top: duels, bosses and where you warm up. */
-function trail(ctx: Ctx, run: Run) {
-  const { c, s, t } = ctx;
-  c.panel(16, 66, 150, 536);
-  c.text(t("DE KLIM", "THE CLIMB"), 16, 78, 150, 11, muted);
-  const here = runs.stageOf(run);
-  const x = 50;
-  // Lay out the stops first, so the path can be drawn underneath them.
-  const heights: number[] = [];
-  for (let y = 578, region = 0; region < runs.REGIONS; region++) {
-    for (let step = 0; step < runs.STEPS; step++, y -= step === runs.STEPS ? 32 : 31) heights.push(y);
-    heights.push(y);
-    y -= 31;
+// Where the map's stops sit: forks from the bottom up, then the boss.
+const MAP = { left: 150, middle: 241, right: 332, forks: [478, 378, 278], boss: 150 };
+
+/** Dots along the trail; red where you have walked. */
+function dots({ c }: Ctx, x1: number, y1: number, x2: number, y2: number, walked: boolean, faded = false) {
+  const count = Math.max(2, Math.round(Math.hypot(x2 - x1, y2 - y1) / 17));
+  for (let i = 1; i < count; i++) {
+    const p = i / count;
+    const dot = c.box(x1 + (x2 - x1) * p - 4, y1 + (y2 - y1) * p - 4, 8, 8, {
+      fill: walked ? "#c2412f" : "#8a6a48",
+      stroke: walked ? "#fff0cd" : undefined,
+      radius: 4,
+    });
+    if (faded) dot.alpha = 0.35;
   }
-  const walked = (here - 1) + run.region;
-  heights.slice(1).forEach((to, i) =>
-    c.box(x - 2, to, 4, heights[i] - to, { fill: i < walked ? green : "#5b7690" }),
-  );
-  let at = 0;
-  for (let region = 0; region < runs.REGIONS; region++) {
-    for (let step = 0; step < runs.STEPS; step++) {
-      const stage = region * runs.STEPS + step + 1;
-      const done = stage < here;
-      const now = stage === here;
-      const boss = step === runs.STEPS - 1;
-      const y = heights[at++];
-      const id = c.bind(() => {});
-      if (now) c.box(22, y - 15, 138, 30, { fill: "#f4ca8330", stroke: gold, line: 2, radius: 15 });
-      if (boss) {
-        const foe = foes[region][4];
-        const face = c.image(foeArt(foe, done ? "hurt" : "idle"), x - 17, y - 17, 34, 34, id);
-        if (done) face.alpha = 0.6;
-        c.text(now ? t("Baas · hier", "Boss · here") : t("Baas", "Boss"), 72, y - 8, 90, 13, now ? gold : done ? muted : red, id, "left");
-        c.hover(id, { grow: 0.12, tip: { title: s(foe.name), body: s(foe.ruleText ?? foe.greet) } });
-      } else {
-        c.box(x - 9, y - 9, 18, 18, { fill: done ? green : now ? gold : "#132c47", stroke: now ? "#fff0cd" : "#8fa8c0", line: 2, radius: 9 }, id);
-        if (done) c.text("✓", x - 9, y - 8, 18, 12, ink, id);
-        if (now) c.text(t("Je bent hier", "You are here"), 72, y - 8, 90, 12, gold, id, "left");
-        else if (step === 0) c.text(s(regions[region].name), 72, y - 7, 90, 11, muted, id, "left");
-      }
+}
+
+const pathTip = (ctx: Ctx, run: Run, route: Route, step: number): Tip => {
+  const stats = runs.foeFor({ ...run, step }, route);
+  const reward = rewardLooks[route.reward];
+  return {
+    title: route.steep ? ctx.t("Steil pad", "Steep path") : ctx.t("Rustig pad", "Gentle path"),
+    body: ctx.t("Leven ", "Health ") + stats.maxHp + " · " + ctx.t("aanval ± ", "attack ± ") + runs.attackOf(stats) + ". " + ctx.t("Beloning: ", "Reward: ") + ctx.s(reward.name),
+    art: reward.art,
+  };
+};
+
+/** This region as a painted chart: the trail forks at every step. */
+function regionMap(ctx: Ctx, run: Run) {
+  const { app, c, s, t } = ctx;
+  c.image("map_" + run.region, 16, 66, 450, 536);
+  const { left, middle, right, forks } = MAP;
+  const joins = [528, 428, 328, 228];
+  for (let step = 0; step < runs.STEPS - 1; step++) {
+    const done = step < run.step;
+    for (const [side, x] of [left, right].entries()) {
+      const walked = done && run.taken[step]?.steep === !!side;
+      dots(ctx, middle, joins[step], x, forks[step], walked, done && !walked);
+      dots(ctx, x, forks[step], middle, joins[step + 1], walked, done && !walked);
     }
-    const top = region === runs.REGIONS - 1;
-    const passed = region < run.region;
-    const y = heights[at++];
-    const id = c.bind(() => {});
-    if (top) c.text("★", x - 14, y - 14, 28, 22, gold, id);
-    else c.image("supply_cocoa", x - 12, y - 12, 24, 24, id).alpha = passed ? 0.5 : 1;
-    c.text(top ? t("De top", "Summit") : t("Weer warm", "Warm again"), 72, y - 7, 90, 12, top ? gold : green, id, "left");
   }
+  dots(ctx, middle, joins[runs.STEPS - 1], middle, MAP.boss + 40, false);
+
+  forks.forEach((y, step) => {
+    const done = step < run.step;
+    const here = step === run.step;
+    [left, right].forEach((x, side) => {
+      const edge = side ? "#b03a3a" : "#3f7a3a";
+      const route: Route = here
+        ? run.routes[side]
+        : { foe: done ? run.taken[step]?.foe : 0, steep: !!side, reward: run.plan[step][side] };
+      const walked = done && run.taken[step]?.steep === !!side;
+      const id = c.bind(() => {
+        if (here) game.fight(app, side);
+      });
+      if (here) {
+        const ring = c.box(x - 38, y - 38, 76, 76, { fill: "#fff3d0", stroke: edge, line: 4, radius: 38 }, id);
+        ring.motion = "glow";
+        c.image(foeArt(foes[run.region][route.foe], "idle"), x - 32, y - 32, 64, 64, id);
+        c.box(x + 12, y + 10, 34, 34, { fill: "#1c2f4a", stroke: edge, line: 2, radius: 17 }, id);
+        c.image(rewardLooks[route.reward].art, x + 16, y + 14, 26, 26, id);
+      } else if (walked) {
+        c.box(x - 25, y - 25, 50, 50, { fill: "#fff3d0", stroke: edge, line: 3, radius: 25 }, id);
+        c.image(foeArt(foes[run.region][route.foe], "hurt"), x - 22, y - 22, 44, 44, id);
+        c.text("✓", x + 8, y + 4, 28, 24, "#2f7a46", id);
+      } else {
+        const ring = c.box(x - 22, y - 22, 44, 44, { fill: "#fff3d0", stroke: edge, line: 3, radius: 22 }, id);
+        const icon = c.image(rewardLooks[route.reward].art, x - 16, y - 16, 32, 32, id);
+        if (done) ring.alpha = icon.alpha = 0.35;
+      }
+      if (!done) c.hover(id, { grow: 0.1, halo: here, tip: pathTip(ctx, run, route, step) });
+    });
+  });
+
+  // The boss at the top, and the warmth beyond.
+  const boss = foes[run.region][4];
+  const atBoss = runs.isBoss(run);
+  const id = c.bind(() => {
+    if (atBoss) game.fight(app);
+  });
+  const ring = c.box(middle - 47, MAP.boss - 47, 94, 94, { fill: "#fff3d0", stroke: "#8c3a48", line: 4, radius: 47 }, id);
+  if (atBoss) ring.motion = "glow";
+  c.image(foeArt(boss, "idle"), middle - 41, MAP.boss - 41, 82, 82, id);
+  c.box(middle + 54, MAP.boss - 40, 158, boss.ruleText ? 80 : 40, { fill: "#2a1424e6", stroke: "#e38b91", radius: 10 }, id);
+  c.paragraph(s(boss.name), middle + 58, MAP.boss - 33, 150, 13, gold, id);
+  if (boss.ruleText) c.paragraph(s(boss.ruleText), middle + 60, MAP.boss - 2, 146, 11, cream, id);
+  c.hover(id, { grow: 0.08, halo: atBoss, tip: { title: s(boss.name), body: s(boss.ruleText ?? boss.greet) } });
+  const top = run.region === runs.REGIONS - 1;
+  c.box(middle - 96, 78, 192, 28, { fill: "#2f5a3af0", stroke: "#b9e0a8", radius: 14 });
+  c.text(top ? t("★ De top", "★ The summit") : t("Weer helemaal warm", "Warm right through"), middle - 96, 84, 192, 13, cream);
+
+  // You are at the foot of the fork you are about to choose.
+  const foot = atBoss ? joins[runs.STEPS - 1] : joins[run.step];
+  c.image("climber", middle - 22, foot - 34, 44, 52).motion = "float";
+
+  c.box(28, 556, 426, 36, { fill: "#061524d9", radius: 12 });
+  c.text(ahead(ctx, run), 28, 566, 426, 12, cream);
 }
 
 /** The ways on from here. */
 function pathScreen(ctx: Ctx) {
   const { app, c, s, t } = ctx;
   const run = app.saved.run!;
-  topBar(ctx, s(regions[run.region].name));
-  c.image("map_" + run.region, 180, 64, 540, 538).alpha = 0.55;
+  topBar(ctx, s(regions[run.region].name) + "  ·  " + (run.region + 1) + "/" + runs.REGIONS);
+  regionMap(ctx, run);
   const both = run.routes.length > 1;
-  run.routes.forEach((route, i) => routeCard(ctx, run, route, i, both ? 184 + i * 274 : 321));
-  c.box(184, 566, 532, 36, { fill: "#06152499", radius: 12 });
-  c.text(ahead(ctx, run), 184, 576, 532, 14, cream);
-  trail(ctx, run);
-  // The boss of this region on the right.
-  c.panel(734, 66, 150, 536, "danger");
-  const boss = foes[run.region][4];
-  c.text(t("DE BAAS", "THE BOSS"), 734, 82, 150, 11, muted);
-  portrait(ctx, boss, 757, 100, 104);
-  c.paragraph(s(boss.name), 742, 214, 134, 13, gold);
-  if (boss.ruleText) c.paragraph(s(boss.ruleText), 746, 258, 126, 12, cream);
-  c.button(t("Mijn letters", "My letters") + " (" + run.bag.length + ")", 742, 550, 134, () => game.openBag(app), "secondary", 38, 12);
-  if (run.daily) c.text(t("Dagklim ", "Daily ") + run.daily, 734, 376, 150, 11, muted);
-  if (run.bestWord) {
-    c.text(t("BESTE WOORD", "BEST WORD"), 734, 420, 150, 11, muted);
-    c.text(run.bestWord, 734, 440, 150, 15, gold);
-    c.text(run.bestPoints, 734, 462, 150, 13, cream);
-  }
+  run.routes.forEach((route, i) => routeCard(ctx, run, route, i, both ? 66 + i * 252 : 190));
+  c.button(t("Mijn letters", "My letters") + " (" + run.bag.length + ")", 590, 566, 180, () => game.openBag(app), "secondary", 34, 12);
+  if (run.daily) c.text(t("Dagklim ", "Daily ") + run.daily, 730, 40, 150, 11, muted);
   hud(ctx, run);
   infoLine(ctx, 520);
 }

@@ -22,8 +22,9 @@ opponents; your word score is the damage you deal, and theirs costs warmth.
 
 - **Climb**: twelve duels straight up, four per region, the fourth against a boss
   with its own house rule. Warmth carries over from duel to duel.
-- **Paths**: before each duel, choose a gentle path or a steep one. Each shows
-  the opponent, its health and attack, and what winning gives.
+- **Paths**: a painted map of each region, whose trail forks before every duel
+  into a gentle and a steep way. Rewards show all the way to the boss; the next
+  two opponents show their health and attack.
 - **Pick one of three**: gentle paths give a charm (23, most of them small
   helps) or the workbench (remove, double or keep a letter); steep paths give a
   strong charm or magic letter tiles. When cold you may take cocoa instead.

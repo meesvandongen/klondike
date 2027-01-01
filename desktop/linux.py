@@ -21,7 +21,10 @@ visible = []
 
 
 def load_image(name, w, h):
-    with Image.open(ART / (name + ".png")) as image:
+    file = ART / (name + ".png")
+    if not file.exists():
+        file = file.with_suffix(".jpg")
+    with Image.open(file) as image:
         rgba = image.convert("RGBA")
         return ImageTk.PhotoImage(rgba.resize((w, h), Image.Resampling.LANCZOS))
 
@@ -55,7 +58,7 @@ def panel(w, h, fill, to, stroke, line, radius):
     return ImageTk.PhotoImage(image.resize((w, h), Image.Resampling.LANCZOS))
 
 
-sprite = lru_cache(maxsize=200)(load_image)
+sprite = lru_cache(maxsize=600)(load_image)
 background = lru_cache(maxsize=1)(load_image)
 
 
@@ -192,6 +195,15 @@ def hover(event):
     global hovered
     action = target(event)
     canvas.configure(cursor="hand2" if action is not None else "")
+    if board and board["title"] == "Lettertop":
+        # The word game lifts and explains things itself, in table coordinates.
+        if action != hovered and not press:
+            hovered = action
+            scale = min(canvas.winfo_width() / 900, canvas.winfo_height() / 700)
+            x = (event.x - (canvas.winfo_width() - 900 * scale) / 2) / scale
+            y = (event.y - (canvas.winfo_height() - 700 * scale) / 2) / scale
+            print("away" if action is None else f"at {round(x)} {round(y)}", flush=True)
+        return
     # Report the face-up card under the mouse; the game delays and draws highlights.
     card = None
     if action is not None and board:
@@ -206,7 +218,7 @@ def leave(event):
     global hovered
     if hovered is not None:
         hovered = None
-        print("hover", flush=True)
+        print("away" if board and board["title"] == "Lettertop" else "hover", flush=True)
 
 
 def receive(fd, mask):

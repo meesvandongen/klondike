@@ -8,7 +8,8 @@ import { charms, foes, events } from "../src/lettertop/content";
 import * as duels from "../src/lettertop/duel";
 import * as runs from "../src/lettertop/run";
 import * as game from "../src/lettertop/game";
-import { view, command, drop, dropAt } from "../src/lettertop/view";
+import { view, command, drop, dropAt, pointAt } from "../src/lettertop/view";
+import { existsSync } from "node:fs";
 
 const dicts = { nl: decode(words.nl), en: decode(words.en) };
 const tiles = (text, from = 1) => [...text].map((letter, i) => ({ id: from + i, letter }));
@@ -265,4 +266,58 @@ void test("every screen draws in both languages", () => {
     a.saved.duel.over = "won";
     show("result");
   }
+});
+
+void test("hovering lifts a button and then explains it, using art that exists", () => {
+  const a = app();
+  const layer = view(a, 0).scene.layers.find((l) => l.text === "Nieuwe klim");
+  pointAt(a, { x: layer.x + layer.w / 2, y: layer.y + layer.h / 2 });
+  view(a, 1000);
+  const { scene } = view(a, 2000);
+  const lifted = scene.layers.find((l) => l.text === "Nieuwe klim" && l.id != null);
+  assert.equal(lifted.y, layer.y - 2);
+  assert.ok(scene.layers.some((l) => l.art?.startsWith("word/btn_primary_hover")));
+  assert.ok(scene.layers.some((l) => l.art?.startsWith("word/panel_parchment")), "tooltip");
+  pointAt(a, null);
+  assert.ok(!view(a, 3000).scene.layers.some((l) => l.art?.startsWith("word/panel_parchment")));
+});
+
+void test("every picture on every screen has a file", () => {
+  const a = duelApp("nl");
+  a.saved.run.supplies = ["insight"];
+  a.saved.run.charms = ["breath"];
+  a.saved.duel.rack[0].enchant = "flame";
+  const missing = new Set();
+  const check = () => {
+    const { scene } = view(a, Date.now());
+    const targets = scene.layers.filter((l) => l.id != null);
+    for (const target of [null, ...targets]) {
+      pointAt(a, target && { x: target.x + target.w / 2, y: target.y + target.h / 2 });
+      view(a, 0);
+      for (const l of view(a, 10_000).scene.layers)
+        if (l.art && !["png", "jpg"].some((type) => existsSync("desktop/art/" + l.art + "." + type))) missing.add(l.art);
+    }
+    pointAt(a, null);
+  };
+  check();
+  for (const [screen, state] of Object.entries({
+    map: {},
+    shop: { shop: runs.openShop(a.saved.run) },
+    camp: { camp: runs.openCamp(a.saved.run) },
+    reward: { reward: runs.winDuel(a.saved.run, "elite") },
+    story: {},
+    victory: {},
+    defeat: {},
+    collection: {},
+  })) {
+    Object.assign(a.saved, state);
+    a.screen = screen;
+    check();
+  }
+  a.screen = "event";
+  for (const event of events) {
+    a.saved.event = { id: event.id, choice: null, outcome: "" };
+    check();
+  }
+  assert.deepEqual([...missing], []);
 });

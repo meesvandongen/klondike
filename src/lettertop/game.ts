@@ -99,6 +99,9 @@ export interface App {
   message: Text | null;
   info: Text | null;
   effects: Effect[];
+  /** The mouse, in table coordinates, and what it rests on. */
+  pointer: { x: number; y: number } | null;
+  hovered: { id: number; since: number } | null;
   sounds: Sound[];
   rng: Rng;
   dict: (lang: Lang) => Dictionary;
@@ -159,6 +162,8 @@ export function newApp(
     message: null,
     info: null,
     effects: [],
+    pointer: null,
+    hovered: null,
     sounds: [],
     rng: { seed: seed >>> 0 },
     dict,

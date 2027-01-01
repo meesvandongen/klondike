@@ -48,8 +48,9 @@ const folder = game === "lettertop" ? "word/" : "";
 if (folder) require("../scripts/build-words.cjs");
 const artwork = {};
 for (const file of fs.readdirSync("desktop/art/" + folder)) {
-  if (!file.endsWith(".png")) continue;
+  const type = { ".png": "png", ".jpg": "jpeg" }[file.slice(-4)];
+  if (!type) continue;
   artwork[folder + file.slice(0, -4)] =
-    "data:image/png;base64," + fs.readFileSync("desktop/art/" + folder + file, "base64");
+    `data:image/${type};base64,` + fs.readFileSync("desktop/art/" + folder + file, "base64");
 }
 fs.writeFileSync("desktop/output/art.json", JSON.stringify(artwork));

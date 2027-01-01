@@ -31,7 +31,7 @@ opponents; your word score is the damage you deal, and theirs costs warmth.
 
 Rules live in `src/lettertop/`, the renderer in `desktop/word/`.
 `scripts/build-words.cjs` compiles the word lists (OpenTaal and SCOWL, see
-`desktop/WORDLIST-NOTICES.txt`) and `node scripts/lettertop-art.cjs` redraws
+`desktop/WORDLIST-NOTICES.txt`) and `node scripts/lettertop-art/index.cjs` redraws
 the artwork. Run `pnpm run test:words` for its tests. Sound effects are
 synthesised in the browser; the desktop builds are silent.
 

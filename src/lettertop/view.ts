@@ -1,21 +1,21 @@
 // Every screen, drawn from the application state at a moment in time.
 import { CENTER, SIZE, premiumAt } from "./board";
 import { charm, charms, enchants, events, foes, regions, say, supply } from "./content";
-import type { Text } from "./content";
-import { canvas, cream, gold, green, ink, muted, red, type Canvas, type Layer } from "./draw";
+import type { Foe, Text } from "./content";
+import { canvas, cream, gold, green, ink, muted, red, type Canvas, type Layer, type Scene, type Tip } from "./draw";
 import { rackSize, type Duel } from "./duel";
 import * as game from "./game";
 import type { App, Effect } from "./game";
 import { pages } from "./help";
 import * as runs from "./run";
 import type { Gift, NodeKind, Run } from "./run";
-import { letterValue, type Tile } from "./tiles";
+import { letterValue, type Enchant, type Tile } from "./tiles";
 import type { Lang } from "./words";
 
 export const BOARD = { x: 197, y: 12, cell: 46 };
 
 export interface View {
-  scene: { title: string; layers: Layer[] };
+  scene: Scene;
   actions: (() => void)[];
 }
 
@@ -31,7 +31,34 @@ interface Ctx {
 const progress = (e: Effect, now: number) => Math.max(0, Math.min(1, (now - e.start) / e.duration));
 const smooth = (p: number) => p * p * (3 - 2 * p);
 export const effectsRunning = (app: App, now: number) =>
-  app.effects.some((e) => now < e.start + e.duration);
+  app.effects.some((e) => now < e.start + e.duration) ||
+  // A card still rising, or a tooltip about to open.
+  (!!app.hovered && now - app.hovered.since < 420);
+
+/** Where the mouse is, or null when it leaves or a tile is being dragged. */
+export function pointAt(app: App, pointer: { x: number; y: number } | null) {
+  app.pointer = pointer;
+  if (!pointer) app.hovered = null;
+}
+
+const idAt = (layers: Layer[], x: number, y: number) => {
+  for (let i = layers.length - 1; i >= 0; i--) {
+    const l = layers[i];
+    if (l.id != null && x >= l.x && x <= l.x + l.w && y >= l.y && y <= l.y + l.h) return l.id;
+  }
+  return null;
+};
+
+function hoverEffects({ app, c, now }: Ctx) {
+  const id = app.pointer ? idAt(c.layers, app.pointer.x, app.pointer.y) : null;
+  if (id === null || !c.hovers.has(id)) {
+    app.hovered = null;
+    return;
+  }
+  if (app.hovered?.id !== id) app.hovered = { id, since: now };
+  const age = now - app.hovered.since;
+  c.point(id, smooth(Math.min(1, age / 120)), age > 350);
+}
 
 export function view(app: App, now: number): View {
   const c = canvas();
@@ -65,7 +92,14 @@ export function view(app: App, now: number): View {
   screens[app.screen](ctx);
   modals(ctx);
   confetti(ctx);
-  return { scene: { title: "Lettertop", layers: c.layers }, actions: c.actions };
+  hoverEffects(ctx);
+  const weather =
+    app.screen === "defeat" || (app.screen === "duel" && app.saved.duel?.foe.region === 2)
+      ? "blizzard"
+      : app.screen === "victory" || app.screen === "help" || app.screen === "stats"
+        ? undefined
+        : "snow";
+  return { scene: { title: "Lettertop", layers: c.layers, weather }, actions: c.actions };
 }
 
 function backdrop({ app, c }: Ctx) {
@@ -80,6 +114,45 @@ function backdrop({ app, c }: Ctx) {
 }
 
 // ── Shared pieces ───────────────────────────────────────────────────────────
+
+type Mood = "idle" | "hurt" | "gloat";
+const foeArt = (foe: Foe, mood: Mood = "idle") => "foe_" + (foe.art ?? foe.id) + "_" + mood;
+
+function tileTip({ lang, s, t }: Ctx, item: Tile): Tip {
+  const value = letterValue(lang, item);
+  const magic = item.enchant ? enchants[item.enchant as Enchant] : null;
+  if (item.letter === "?")
+    return { title: t("Blanco steen", "Blank tile"), body: t("Mag elke letter zijn. Telt zelf 0 punten.", "Stands for any letter. Scores 0 itself."), art: "tile_plain" };
+  return {
+    title: item.letter + " · " + value + " " + (value === 1 ? t("punt", "point") : t("punten", "points")),
+    body: magic ? s(magic.name) + ": " + s(magic.text) : undefined,
+    art: (item.enchant ? "tile_" + item.enchant : "tile_plain"),
+  };
+}
+
+function charmTip({ s, t }: Ctx, id: string): Tip {
+  const item = charm(id);
+  return { title: s(item.name), body: s(item.text), art: "charm_" + id, note: item.rare ? t("Zeldzaam amulet", "Rare charm") : t("Amulet", "Charm") };
+}
+
+const supplyTip = ({ s }: Ctx, id: string, note?: string): Tip => ({
+  title: s(supply(id).name),
+  body: s(supply(id).text),
+  art: "supply_" + id,
+  note,
+});
+
+/** A portrait that leans in and introduces itself. */
+function portrait(ctx: Ctx, foe: Foe, x: number, y: number, size: number, mood: Mood = "idle", tip = true) {
+  const { c, s } = ctx;
+  const id = c.bind(() => {});
+  c.image(foeArt(foe, mood), x, y, size, size, id);
+  c.hover(id, {
+    grow: 0.07,
+    halo: true,
+    tip: tip ? { title: s(foe.name), body: s(foe.ruleText ?? foe.greet) } : undefined,
+  });
+}
 
 const enchantArt = (tile: { enchant?: string }) => "tile_" + (tile.enchant ?? "plain");
 
@@ -100,7 +173,7 @@ function tile(
     c.text(shown, x, y + size * 0.06, size - size * 0.1, Math.round(size * 0.56), t.letter === "?" ? "#7a5b9c" : ink, id),
   ];
   const value = letterValue(lang, t);
-  if (value)
+  if (value && size >= 30)
     layers.push(c.text(value, x + size * 0.6, y + size * 0.56, size * 0.38, Math.round(size * 0.22), "#5b4630", id));
   if (options.alpha !== undefined) for (const layer of layers) layer.alpha = options.alpha;
   return layers;
@@ -116,24 +189,28 @@ function charmRow(ctx: Ctx, ids: string[], x: number, y: number, size: number, p
   ids.forEach((id, i) => {
     const tap = c.bind(() => game.describe(app, "charm", id));
     c.image("charm_" + id, x + (i % perRow) * (size + 5), y + Math.floor(i / perRow) * (size + 5), size, size, tap);
+    c.hover(tap, { lift: 4, grow: 0.15, tip: charmTip(ctx, id) });
   });
 }
 
 function supplyRow(ctx: Ctx, run: Run, x: number, y: number) {
-  const { app, c } = ctx;
+  const { app, c, t } = ctx;
   for (let i = 0; i < runs.MAX_SUPPLIES; i++) {
     const id = run.supplies[i];
     const left = x + i * 55;
     if (!id) {
-      c.box(left, y, 49, 49, { fill: "#0a1b2e99", stroke: "#33495f", radius: 10 });
+      const empty = c.bind(() => {});
+      c.box(left, y, 49, 49, { fill: "#06152488", stroke: "#49647d", radius: 24.5 }, empty);
+      c.hover(empty, { tip: { title: t("Leeg vak", "Empty slot"), body: t("Hier past een voorraad voor onderweg.", "Room for a supply for the road.") } });
       continue;
     }
     const tap = c.bind(() => {
       game.describe(app, "supply", id);
       game.useSupply(app, i);
     });
-    c.box(left, y, 49, 49, { fill: "#2c4c6a", to: "#1f3751", stroke: "#7fa0b8", radius: 10 }, tap);
-    c.image("supply_" + id, left + 5, y + 5, 39, 39, tap);
+    c.image("supply_" + id, left, y, 49, 49, tap);
+    const note = app.screen === "duel" ? t("Klik om te gebruiken", "Click to use") : undefined;
+    c.hover(tap, { lift: 4, grow: 0.1, halo: true, tip: supplyTip(ctx, id, note) });
   }
 }
 
@@ -143,27 +220,27 @@ function infoLine(ctx: Ctx, y: number) {
   if (!app.effects.some((e) => e.kind === "info")) app.info = null;
   if (!app.info) return;
   const id = c.bind(() => (app.info = null));
-  c.box(170, y, 560, 34, { fill: "#0a1b2ef2", stroke: gold, radius: 10 }, id);
+  c.panel(170, y - 2, 560, 40, "gold", id);
   c.text(s(app.info), 170, y + 7, 560, 13, cream, id);
 }
 
-/** Warmth, coins, charms and supplies along the bottom of the between screens. */
 function hud(ctx: Ctx, run: Run) {
   const { c, t } = ctx;
-  c.panel(16, 612, 868, 78);
-  c.text(t("WARMTE", "WARMTH"), 32, 624, 180, 11, muted, null, "left");
+  c.panel(10, 608, 880, 86);
+  c.text(t("WARMTE", "WARMTH"), 32, 622, 180, 11, muted, null, "left");
   c.bar(32, 648, 180, run.warmth, run.maxWarmth, "#e8784f");
-  coinsAt(ctx, run.coins, 230, 640);
+  coinsAt(ctx, run.coins, 230, 642);
   c.text(t("AMULETTEN", "CHARMS"), 316, 618, 300, 10, muted, null, "left");
   charmRow(ctx, run.charms, 316, 636, 40, 8);
-  if (!run.charms.length) c.text(t("Nog geen", "None yet"), 316, 646, 120, 12, "#6f8799", null, "left");
+  if (!run.charms.length) c.text(t("Nog geen", "None yet"), 316, 646, 120, 12, "#8fa8c0", null, "left");
   supplyRow(ctx, run, 710, 627);
 }
 
 function topBar(ctx: Ctx, title: string) {
   const { app, c, t } = ctx;
   c.button("☰  Menu", 16, 14, 96, () => (app.modal = "menu"));
-  c.text(title, 150, 16, 600, 26, cream);
+  c.panel(250, 6, 400, 50, "wood");
+  c.text(title, 250, 15, 400, 23, gold);
   const run = app.saved.run;
   if (run)
     c.button(t("Mijn zak", "My bag") + " (" + run.bag.length + ")", 752, 14, 132, () => (app.modal = "bag"));
@@ -172,29 +249,41 @@ function topBar(ctx: Ctx, title: string) {
 // ── Title and reference screens ─────────────────────────────────────────────
 
 function titleScreen(ctx: Ctx) {
-  const { app, c, t } = ctx;
+  const { app, c, t, now } = ctx;
   const { saved } = app;
-  c.image("logo", 200, 28, 500, 140);
-  c.box(218, 167, 464, 34, { fill: "#0a1b2ecc", radius: 17 });
-  c.text(t("Klim de berg. Spel je weg naar de top.", "Climb the mountain. Spell your way to the top."), 150, 172, 600, 17, cream);
-  let y = 218;
-  const item = (label: string, fn: () => void, primary = false, note = "") => {
-    c.button(label, 300, y, 300, fn, primary ? "primary" : "secondary", 44, 17);
-    if (note) c.text(note, 610, y + 11, 270, 12, gold, null, "left");
+  const logo = c.image("logo", 200, 22, 500, 150);
+  logo.motion = "float";
+  c.panel(226, 170, 448, 36, "wood");
+  c.text(t("Klim de berg. Spel je weg naar de top.", "Climb the mountain. Spell your way to the top."), 150, 176, 600, 15, cream);
+  let y = 220;
+  const item = (label: string, fn: () => void, about: string, primary = false, note = "") => {
+    const id = c.button(label, 300, y, 300, fn, primary ? "primary" : "secondary", 44, 17);
+    c.hover(id, { halo: primary, tip: { title: label, body: about } });
+    if (note) c.text(note, 612, y + 11, 270, 12, gold, null, "left");
     y += 54;
   };
   if (game.canContinue(app)) {
     const run = saved.run;
-    item(t("Verder spelen", "Continue"), () => game.resume(app), true, run ? t("Regio ", "Region ") + (run.region + 1) + " · " + run.warmth + " " + t("warmte", "warmth") : t("Klassiek duel", "Classic duel"));
+    item(t("Verder spelen", "Continue"), () => game.resume(app), t("Ga door waar je was.", "Pick up where you left off."), true, run ? t("Regio ", "Region ") + (run.region + 1) + " · " + run.warmth + " " + t("warmte", "warmth") : t("Klassiek duel", "Classic duel"));
   }
-  item(t("Nieuwe klim", "New climb"), () => game.begin(app, "climb"), !game.canContinue(app));
-  item(t("Dagelijkse klim", "Daily climb"), () => game.begin(app, "daily"), false, game.today());
-  item(t("Klassiek duel", "Classic duel"), () => game.begin(app, "classic"));
+  item(t("Nieuwe klim", "New climb"), () => game.begin(app, "climb"), t("Drie regio's, vijftien tegenstanders en een zak die jij samenstelt.", "Three regions, fifteen opponents and a bag you build."), !game.canContinue(app));
+  item(t("Dagelijkse klim", "Daily climb"), () => game.begin(app, "daily"), t("Vandaag dezelfde berg en dezelfde letters voor iedereen.", "Today's mountain and letters are the same for everyone."), false, game.today());
+  item(t("Klassiek duel", "Classic duel"), () => game.begin(app, "classic"), t("Gewoon om de punten, zonder amuletten.", "Just for points, with no charms."));
+  // Three who wait on the mountain.
+  const greeters: [number, number, number, number, number][] = [
+    [0, 0, 112, 232, 132],
+    [1, 1, 150, 446, 112],
+    [2, 4, 668, 420, 148],
+  ];
+  greeters.forEach(([region, index, x, top, size], i) => {
+    const hello = Math.floor(now / 1000) % 9 === i * 3 ? "gloat" : "idle";
+    portrait(ctx, foes[region][index], x, top, size, app.hovered ? "idle" : hello);
+  });
   c.button(t("Uitleg", "How to play"), 196, y + 8, 160, () => game.open(app, "help"));
   c.button(t("Statistieken", "Statistics"), 370, y + 8, 160, () => game.open(app, "stats"));
   c.button(t("Verzameling", "Collection"), 544, y + 8, 160, () => game.open(app, "collection"));
 
-  c.panel(100, 576, 700, 104);
+  c.panel(100, 576, 700, 106);
   c.text(t("TAAL", "LANGUAGE"), 122, 590, 180, 10, muted);
   c.button("Nederlands", 122, 614, 110, () => (saved.lang = "nl"), saved.lang === "nl" ? "primary" : "secondary");
   c.button("English", 236, 614, 66, () => (saved.lang = "en"), saved.lang === "en" ? "primary" : "secondary");
@@ -203,9 +292,10 @@ function titleScreen(ctx: Ctx) {
     c.button([t("Makkelijk", "Easy"), t("Normaal", "Normal"), t("Pittig", "Hard")][i], 328 + i * 91, 614, 86, () => (saved.difficulty = level), saved.difficulty === level ? "primary" : "secondary", 38, 13),
   );
   c.text(t("HOOGTE", "ALTITUDE"), 616, 590, 100, 10, muted);
-  c.button("−", 616, 614, 28, saved.ascent > 0 ? () => saved.ascent-- : null);
+  const harder = t("Elke hoogte maakt de tegenstanders sterker. Bereik de top om de volgende vrij te spelen.", "Each altitude makes opponents stronger. Reach the summit to unlock the next.");
+  c.hover(c.button("−", 616, 614, 28, saved.ascent > 0 ? () => saved.ascent-- : null), { tip: { title: t("Hoogte", "Altitude"), body: harder } });
   c.text(saved.ascent, 644, 622, 42, 16, gold);
-  c.button("+", 686, 614, 28, saved.ascent < saved.unlocked ? () => saved.ascent++ : null);
+  c.hover(c.button("+", 686, 614, 28, saved.ascent < saved.unlocked ? () => saved.ascent++ : null), { tip: { title: t("Hoogte", "Altitude"), body: harder } });
   c.button(saved.sound ? "♪ " + t("aan", "on") : "♪ " + t("uit", "off"), 724, 614, 64, () => (saved.sound = !saved.sound));
   c.text(t("GELUID", "SOUND"), 724, 590, 64, 10, muted);
 }
@@ -261,10 +351,12 @@ function collectionScreen(ctx: Ctx) {
     const x = 24 + (i % 3) * 290;
     const y = 72 + Math.floor(i / 3) * 76;
     const known = found.includes(item.id);
-    c.panel(x, y, 272, 66, item.rare && known ? gold : "#3f5d78");
-    c.image(known ? "charm_" + item.id : "charm_unknown", x + 9, y + 10, 46, 46);
-    c.text(known ? s(item.name) : "???", x + 62, y + 8, 204, 13, known ? cream : muted, null, "left");
-    c.paragraph(known ? s(item.text) : t("Vind dit amulet op de berg.", "Find this charm on the mountain."), x + 62, y + 28, 206, 10, muted, null, "left");
+    const id = c.bind(() => {});
+    c.panel(x, y, 272, 68, item.rare && known ? "gold" : "wood", id);
+    c.image(known ? "charm_" + item.id : "charm_unknown", x + 10, y + 11, 46, 46, id);
+    c.text(known ? s(item.name) : "???", x + 63, y + 9, 200, 13, known ? cream : muted, id, "left");
+    c.paragraph(known ? s(item.text) : t("Vind dit amulet op de berg.", "Find this charm on the mountain."), x + 63, y + 30, 206, 10, muted, id, "left");
+    c.hover(id, { lift: 3, grow: 0.03, halo: known });
   });
 }
 
@@ -274,14 +366,14 @@ function storyScreen(ctx: Ctx) {
   const { app, c, s, t } = ctx;
   const run = app.saved.run!;
   const region = regions[run.region];
-  c.panel(150, 150, 600, 380, gold);
-  c.text(t("REGIO ", "REGION ") + (run.region + 1) + " / 3", 150, 176, 600, 13, muted);
-  c.text(s(region.name), 150, 200, 600, 36, gold);
-  c.paragraph(s(region.story), 200, 270, 500, 17, cream);
+  c.panel(150, 130, 600, 430, "gold");
+  c.text(t("REGIO ", "REGION ") + (run.region + 1) + " / 3", 150, 156, 600, 13, muted);
+  c.text(s(region.name), 150, 180, 600, 36, gold);
+  c.paragraph(s(region.story), 200, 244, 500, 16, cream);
   const boss = foes[run.region][4];
-  c.image("foe_" + boss.id, 402, 342, 96, 96);
-  c.text(t("Aan het eind wacht ", "At the end waits ") + s(boss.name), 150, 442, 600, 13, muted);
-  c.button(t("Op weg!", "Set out!"), 350, 470, 200, () => game.enterRegion(app), "primary", 44, 17);
+  portrait(ctx, boss, 390, 318, 120, "gloat");
+  c.text(t("Aan het eind wacht ", "At the end waits ") + s(boss.name), 150, 446, 600, 13, muted);
+  c.hover(c.button(t("Op weg!", "Set out!"), 350, 486, 200, () => game.enterRegion(app), "primary", 48, 17), { halo: true });
 }
 
 const nodeNames: Record<NodeKind, Text> = {
@@ -292,15 +384,23 @@ const nodeNames: Record<NodeKind, Text> = {
   event: ["Ontmoeting", "Encounter"],
   boss: ["Baas", "Boss"],
 };
+const nodeAbout: Record<NodeKind, Text> = {
+  duel: ["Versla de tegenstander voor munten en een beloning.", "Beat the opponent for coins and a reward."],
+  elite: ["Sterker, maar de beloning is zeldzamer.", "Stronger, but the reward is rarer."],
+  camp: ["Herstel warmte of slijp een steen.", "Restore warmth or hone a tile."],
+  shop: ["Koop amuletten, stenen en voorraad.", "Buy charms, tiles and supplies."],
+  event: ["Wie weet wie je tegenkomt...", "Who knows whom you will meet..."],
+  boss: ["De heerser van deze regio, met eigen regels.", "Ruler of this region, with rules of their own."],
+};
 
 function mapScreen(ctx: Ctx) {
-  const { app, c, s, t, now } = ctx;
+  const { app, c, s, t } = ctx;
   const run = app.saved.run!;
   topBar(ctx, s(regions[run.region].name));
-  c.panel(180, 66, 540, 536);
+  c.image("map_" + run.region, 180, 64, 540, 538);
   const at = (floor: number, index: number) => ({
     x: 450 + (index - (run.map[floor].length - 1) / 2) * 150 + (floor % 2 ? 14 : -14),
-    y: 550 - floor * 88,
+    y: 548 - floor * 88,
   });
   const open = runs.choices(run);
   run.map.forEach((row, floor) =>
@@ -312,7 +412,8 @@ function mapScreen(ctx: Ctx) {
         const live = floor === run.floor && i === run.at;
         for (let k = 1; k < 7; k++) {
           const p = 0.16 + (k - 1) * 0.136;
-          c.box(a.x + (b.x - a.x) * p - 2.5, a.y + (b.y - a.y) * p - 2.5, 5, 5, { fill: live ? gold : "#5d7a92", radius: 2.5 });
+          const r = live ? 4 : 3;
+          c.box(a.x + (b.x - a.x) * p - r, a.y + (b.y - a.y) * p - r, r * 2, r * 2, { fill: live ? "#c2412f" : "#8a6a48", stroke: live ? "#fff0cd" : undefined, radius: r });
         }
       }
     }),
@@ -322,50 +423,70 @@ function mapScreen(ctx: Ctx) {
       const p = at(floor, i);
       const next = floor === run.floor + 1 && open.includes(i);
       const here = floor === run.floor && i === run.at;
-      const size = node.kind === "boss" ? 70 : 52;
-      const id = next ? c.bind(() => game.walk(app, i)) : null;
-      if (next || here)
-        c.box(p.x - size / 2 - 5, p.y - size / 2 - 5, size + 10, size + 10, { fill: here ? "#8fd69433" : "#f4ca8333", stroke: here ? green : gold, line: 2, radius: size }, id);
-      const icon = node.kind === "boss" ? "foe_" + foes[run.region][4].id : "node_" + node.kind;
-      const layer = c.image(icon, p.x - size / 2, p.y - size / 2, size, size, id);
-      if (floor <= run.floor && !here) layer.alpha = 0.45;
-      if (next) c.text(s(nodeNames[node.kind]), p.x - 60, p.y + size / 2 - 1, 120, 11, cream, id);
+      const boss = node.kind === "boss";
+      const size = boss ? 78 : 56;
+      const id = c.bind(() => {
+        if (next) game.walk(app, i);
+      });
+      if (next || here) {
+        const ring = c.box(p.x - size / 2 - 6, p.y - size / 2 - 6, size + 12, size + 12, { fill: here ? "#3f9a5a55" : "#ffcf6a66", stroke: here ? "#2f7a46" : "#b0641c", line: 3, radius: size }, id);
+        if (next) ring.motion = "glow";
+      }
+      const foe = foes[run.region][4];
+      const icon = c.image(boss ? foeArt(foe) : "node_" + node.kind, p.x - size / 2, p.y - size / 2, size, size, id);
+      if (next) icon.motion = "pulse";
+      if (floor <= run.floor && !here) icon.alpha = 0.45;
+      if (here) c.image("climber", p.x - 2, p.y - size / 2 - 22, 38, 44, id).motion = "float";
+      if (next) {
+        c.box(p.x - 42, p.y + size / 2 - 3, 84, 19, { fill: "#3a2616dd", radius: 9.5 }, id);
+        c.text(s(nodeNames[node.kind]), p.x - 60, p.y + size / 2 - 3, 120, 11, cream, id);
+      }
+      c.hover(id, {
+        grow: next || boss ? 0.14 : 0.08,
+        halo: next,
+        tip: {
+          title: boss ? s(foe.name) : s(nodeNames[node.kind]),
+          body: boss && foe.ruleText ? s(foe.ruleText) : s(nodeAbout[node.kind]),
+          note: next ? t("Klik om te klimmen", "Click to climb") : undefined,
+        },
+      });
     }),
   );
   // A legend, and what waits at the top.
   c.panel(16, 66, 150, 536);
   (["duel", "elite", "event", "shop", "camp"] as const).forEach((kind, i) => {
-    c.image("node_" + kind, 30, 84 + i * 50, 36, 36);
-    c.text(s(nodeNames[kind]), 72, 92 + i * 50, 90, 12, cream, null, "left");
+    const id = c.bind(() => {});
+    c.image("node_" + kind, 28, 84 + i * 50, 40, 40, id);
+    c.text(s(nodeNames[kind]), 72, 94 + i * 50, 90, 12, cream, id, "left");
+    c.hover(id, { grow: 0.06, tip: { title: s(nodeNames[kind]), body: s(nodeAbout[kind]) } });
   });
   c.paragraph(t("Kies een gloeiende plek om verder te klimmen.", "Pick a glowing spot to climb on."), 28, 352, 126, 12, muted);
-  c.panel(734, 66, 150, 536);
+  c.panel(734, 66, 150, 536, "danger");
   const boss = foes[run.region][4];
   c.text(t("DE BAAS", "THE BOSS"), 734, 82, 150, 11, muted);
-  c.image("foe_" + boss.id, 767, 104, 84, 84);
-  c.paragraph(s(boss.name), 742, 194, 134, 13, gold);
-  if (boss.ruleText) c.paragraph(s(boss.ruleText), 742, 240, 134, 12, cream);
-  c.text(t("HOOGTE", "ALTITUDE") + " " + run.ascent, 734, 330, 150, 12, muted);
-  if (run.daily) c.text(t("Dagklim ", "Daily ") + run.daily, 734, 354, 150, 11, muted);
+  portrait(ctx, boss, 757, 100, 104);
+  c.paragraph(s(boss.name), 742, 214, 134, 13, gold);
+  if (boss.ruleText) c.paragraph(s(boss.ruleText), 746, 258, 126, 12, cream);
+  c.text(t("HOOGTE", "ALTITUDE") + " " + run.ascent, 734, 354, 150, 12, muted);
+  if (run.daily) c.text(t("Dagklim ", "Daily ") + run.daily, 734, 376, 150, 11, muted);
   if (run.bestWord) {
-    c.text(t("BESTE WOORD", "BEST WORD"), 734, 400, 150, 11, muted);
-    c.text(run.bestWord, 734, 420, 150, 15, gold);
-    c.text(run.bestPoints, 734, 442, 150, 13, cream);
+    c.text(t("BESTE WOORD", "BEST WORD"), 734, 420, 150, 11, muted);
+    c.text(run.bestWord, 734, 440, 150, 15, gold);
+    c.text(run.bestPoints, 734, 462, 150, 13, cream);
   }
-  // A gently bobbing marker before the first step.
-  if (run.floor < 0) c.text("▲ " + t("START", "START"), 390, 576 + Math.sin(now / 300), 120, 11, gold);
+  if (run.floor < 0) c.image("climber", 431, 558, 38, 44).motion = "float";
   hud(ctx, run);
-  infoLine(ctx, 572);
+  infoLine(ctx, 566);
 }
 
 // ── Duel ────────────────────────────────────────────────────────────────────
 
-const premiumLabels: Record<string, [string, string, string]> = {
-  DL: ["2L", "#2f6d8c", "#d5f0ff"],
-  TL: ["3L", "#2a54a0", "#dbe6ff"],
-  DW: ["2W", "#9a5a4c", "#ffe3d6"],
-  TW: ["3W", "#a33d55", "#ffe0e6"],
-  ST: ["★", "#b9853a", "#fff3d6"],
+const premiumNames: Record<string, Text> = {
+  DL: ["Dubbele letterwaarde", "Double letter"],
+  TL: ["Driedubbele letterwaarde", "Triple letter"],
+  DW: ["Dubbele woordwaarde", "Double word"],
+  TW: ["Driedubbele woordwaarde", "Triple word"],
+  ST: ["Start: dubbele woordwaarde", "Start: double word"],
 };
 
 function cellXY(cell: number) {
@@ -373,41 +494,45 @@ function cellXY(cell: number) {
 }
 
 function board(ctx: Ctx, duel: Duel) {
-  const { app, c, now } = ctx;
+  const { app, c, s, t, now } = ctx;
   const { x, y, cell: size } = BOARD;
   const span = SIZE * size;
-  c.box(x - 8, y - 4, span + 16, span + 16, { fill: "#06152488", radius: 14 });
-  c.box(x - 8, y - 8, span + 16, span + 16, { fill: "#203a55", to: "#11243c", stroke: "#6c8aa3", radius: 14 });
+  c.image("board_frame", x - 15, y - 15, span + 30, span + 30);
   const frozen = game.bossRule(duel) === "ice";
   const mine = new Map(app.pending.map((p) => [p.cell, p]));
   const result = game.currentPreview(app);
   const foeFx = app.effects.find((e) => e.kind === "foeTiles");
   const mineFx = app.effects.find((e) => e.kind === "mine");
   const lastCells = new Set(duel.last?.cells ?? []);
+  const held = game.myTurn(app) ? game.rackLeft(app).find((item) => item.id === app.picked) : undefined;
   for (let cell = 0; cell < SIZE * SIZE; cell++) {
     const p = cellXY(cell);
     const premium = premiumAt(cell);
     const id = c.bind(() => game.tapCell(app, cell));
-    const label = premiumLabels[premium];
-    const ice = frozen && premium && premium !== "ST";
-    const square = c.box(
-      p.x + 1.5,
-      p.y + 1.5,
-      size - 3,
-      size - 3,
-      {
-        fill: ice ? "#9fc4d8" : label ? label[1] : (cell % 2 ? "#1a324e" : "#1d3754"),
-        stroke: app.cursor?.cell === cell ? gold : label ? "#ffffff30" : "#2d4a66",
-        line: app.cursor?.cell === cell ? 3 : 1,
-        radius: 6,
-      },
-      id,
-    );
+    const ice = frozen && !!premium && premium !== "ST";
+    const square = c.image("cell_" + (ice ? "ICE" : premium || cell % 2), p.x, p.y, size, size, id);
     square.ref = { pile: "cell", index: cell };
-    if (label && !duel.board[cell] && !mine.has(cell))
-      c.text(ice ? "❄" : label[0], p.x, p.y + (premium === "ST" ? 8 : 12), size, premium === "ST" ? 22 : 13, ice ? ink : label[2], id);
-    if (app.cursor?.cell === cell)
+    const there = duel.board[cell];
+    const taken = there || mine.has(cell);
+    if (app.cursor?.cell === cell) {
+      c.box(p.x + 1, p.y + 1, size - 2, size - 2, { fill: "#ffd77a44", stroke: gold, line: 3, radius: 8 }, id).motion = "glow";
       c.text(app.cursor.down ? "▼" : "▶", p.x, p.y + 10, size, 18, gold, id);
+    }
+    const name = premiumNames[premium];
+    c.hover(id, {
+      ring: !taken,
+      tip: there
+        ? there.enchant
+          ? tileTip(ctx, there)
+          : undefined
+        : name && !mine.has(cell)
+          ? { title: s(name), body: ice ? t("Bevroren door de IJskoning.", "Frozen by the Ice King.") : undefined, art: "cell_" + (ice ? "ICE" : premium) }
+          : undefined,
+    });
+    // A faint copy of the tile in hand shows where it would land.
+    const over = app.pointer;
+    if (held && !taken && over && over.x >= p.x && over.x < p.x + size && over.y >= p.y && over.y < p.y + size)
+      tile(ctx, held, p.x + 2, p.y + 1, size - 4, null, { alpha: 0.55 });
   }
   for (let cell = 0; cell < SIZE * SIZE; cell++) {
     const there = duel.board[cell];
@@ -430,7 +555,8 @@ function board(ctx: Ctx, duel: Duel) {
   for (const [cell, p] of mine) {
     const at = cellXY(cell);
     const id = c.bind(() => game.tapCell(app, cell));
-    c.box(at.x - 1, at.y - 1, size + 2, size + 2, { fill: bad ? "#ef6a6a55" : "#8fd69455", stroke: bad ? red : green, line: 2, radius: 9 }, id);
+    c.box(at.x - 1, at.y - 1, size + 2, size + 2, { fill: bad ? "#ef6a6a77" : "#8fd69477", stroke: bad ? red : green, line: 2, radius: 10 }, id);
+    c.hover(id, { lift: 3 });
     const layers = tile(ctx, p.tile, at.x + 2, at.y + 1, size - 4, id, { as: p.as });
     for (const layer of layers) {
       layer.run = [id!];
@@ -442,8 +568,28 @@ function board(ctx: Ctx, duel: Duel) {
     const end = cellXY(Math.max(...app.pending.map((p) => p.cell)));
     const bx = Math.min(end.x + size - 16, x + span - 38);
     const by = Math.max(y, end.y - 12);
-    c.box(bx, by, 40, 24, { fill: "#fff1c9", to: "#f0b75f", stroke: ink, radius: 12 });
-    c.text(result.total, bx, by + 2, 40, 13, ink);
+    c.box(bx - 1, by + 2, 42, 26, { fill: "#00000066", radius: 13 });
+    c.box(bx, by, 40, 26, { fill: "#fff1c9", to: "#f0a93f", stroke: "#7a4a10", line: 2, radius: 13 });
+    c.text(result.total, bx, by + 3, 40, 14, ink);
+  }
+  // Sparks fly off a word as it lands, and a big one gets a cheer.
+  if (mineFx?.cells && duel.last?.who === 0) {
+    const q = progress(mineFx, now);
+    mineFx.cells.forEach((cell, i) => {
+      const at = cellXY(cell);
+      for (let k = 0; k < 3; k++) {
+        const angle = i * 2.3 + k * 2.1;
+        const spark = c.image("spark", at.x + 13 + Math.cos(angle) * q * 42, at.y + 13 + Math.sin(angle) * q * 30 - q * 26, 20, 20);
+        spark.alpha = 1 - q;
+      }
+    });
+    if (duel.last.points >= 20) {
+      const cheer = duel.last.points >= 45 ? t("FENOMENAAL!", "PHENOMENAL!") : duel.last.points >= 30 ? t("FANTASTISCH!", "FANTASTIC!") : t("MOOI!", "NICE!");
+      const fade = q > 0.75 ? (1 - q) / 0.25 : 1;
+      const dy = 235 - smooth(Math.min(1, q * 2)) * 30;
+      c.text(cheer, x + 3, dy + 3, span, 38, "#000000").alpha = fade * 0.6;
+      c.text(cheer, x, dy, span, 38, "#ffd86a").alpha = fade;
+    }
   }
 }
 
@@ -455,13 +601,13 @@ function rack(ctx: Ctx, duel: Duel) {
   const width = count * size + (count - 1) * gap;
   const left = 450 - width / 2;
   const top = 532;
-  const slots = c.box(left - 12, top - 7, width + 24, 72, { fill: "#6b4a34", to: "#49301f", stroke: "#c79a6a", radius: 12 }, c.bind(() => {}));
+  const slots = c.image("rack", left - 18, top - 8, width + 36, 78, c.bind(() => {}));
   slots.ref = { pile: "rack", index: count };
   const shown = game.rackLeft(app);
   for (let i = 0; i < count; i++) {
     const x = left + i * (size + gap);
     // Slots take an id so that every host can drop onto them.
-    const slot = c.box(x, top, size, size + 5, { fill: "#2c1d1388", radius: 8 }, c.bind(() => {}));
+    const slot = c.box(x, top, size, size + 5, { fill: "#00000033", radius: 10 }, c.bind(() => {}));
     slot.ref = { pile: "rack", index: i };
     const item = shown[i];
     if (!item) continue;
@@ -470,6 +616,8 @@ function rack(ctx: Ctx, duel: Duel) {
     const y = chosen ? top - 10 : top;
     if (chosen) c.box(x - 3, y - 3, size + 6, size + 10, { fill: app.swapping ? "#ef6a6a88" : "#ffd77a88", stroke: app.swapping ? red : gold, line: 2, radius: 11 }, id);
     const layers = tile(ctx, item, x, y, size, id);
+    const special = item.enchant || item.letter === "?";
+    c.hover(id, { lift: 7, tip: special ? tileTip(ctx, item) : undefined });
     for (const layer of layers) {
       layer.run = [id!];
       layer.ref = { pile: "rack", index: i, tile: item.id };
@@ -489,31 +637,35 @@ function rack(ctx: Ctx, duel: Duel) {
     return;
   }
   const classic = duel.mode === "classic";
-  c.button(t("Schud", "Shuffle"), 196, y, 88, () => game.shuffleRack(app), "secondary", 44);
-  c.button(t("Terug", "Recall"), 292, y, 88, app.pending.length || app.cursor ? () => game.recall(app) : null, "secondary", 44);
-  c.button(t("Ruil", "Swap") + (classic ? "" : " " + duel.swaps), 388, y, 88, act(() => game.swap(app)), "secondary", 44);
-  c.button(t("Pas", "Pass"), 484, y, 76, act(() => game.pass(app)), "secondary", 44);
-  c.button(t("SPEEL", "PLAY"), 568, y, 136, act(() => game.play(app)), app.pending.length ? "primary" : "secondary", 44, 18);
+  const hint = (id: number | null, title: string, body: string) => c.hover(id, { tip: { title, body } });
+  hint(c.button(t("Schud", "Shuffle"), 196, y, 88, () => game.shuffleRack(app), "secondary", 44), t("Schud", "Shuffle"), t("Husselt je rek. Gratis.", "Mixes up your rack. Free."));
+  hint(c.button(t("Terug", "Recall"), 292, y, 88, app.pending.length || app.cursor ? () => game.recall(app) : null, "secondary", 44), t("Terug (Esc)", "Recall (Esc)"), t("Haalt je stenen van het bord.", "Takes your tiles off the board."));
+  hint(c.button(t("Ruil", "Swap") + (classic ? "" : " " + duel.swaps), 388, y, 88, act(() => game.swap(app)), "secondary", 44), t("Ruil", "Swap"), classic ? t("Wissel stenen. Kost je beurt.", "Exchange tiles. Costs your turn.") : t("Wissel stenen zonder je beurt te verliezen.", "Exchange tiles without losing your turn."));
+  hint(c.button(t("Pas", "Pass"), 484, y, 76, act(() => game.pass(app)), "secondary", 44), t("Pas", "Pass"), t("Sla je beurt over.", "Skip your turn."));
+  const play = c.button(t("SPEEL", "PLAY"), 568, y, 136, act(() => game.play(app)), app.pending.length ? "primary" : "secondary", 44, 18);
+  c.hover(play, { halo: app.pending.length > 0 });
 }
 
 function foePanel(ctx: Ctx, duel: Duel) {
   const { app, c, s, t, now } = ctx;
   const foe = game.foeOf(duel);
   const hurt = app.effects.find((e) => e.kind === "hit");
-  const shake = hurt ? Math.sin(now / 25) * 5 * (1 - progress(hurt, now)) : 0;
+  const pleased = app.effects.some((e) => e.kind === "hurt") || duel.over === "lost";
+  const mood: Mood = hurt || duel.over === "won" ? "hurt" : pleased ? "gloat" : "idle";
+  const shake = hurt ? Math.sin(now / 25) * 6 * (1 - progress(hurt, now)) : 0;
   const classic = duel.mode === "classic";
-  c.panel(10, 10, 172, 358, foe.rule && !classic ? red : "#3f5d78");
-  c.image("foe_" + foe.id, 46 + shake, 22, 100, 100);
-  c.paragraph(s(foe.name), 14, 126, 164, 14, gold);
+  c.panel(6, 6, 174, 366, foe.rule && !classic ? "danger" : "wood");
+  portrait(ctx, foe, 31 + shake, 16, 124, mood);
+  c.paragraph(s(foe.name), 10, 146, 166, 14, gold);
   if (classic) {
-    c.text(t("PUNTEN", "POINTS"), 10, 164, 172, 10, muted);
-    c.text(duel.scores[1], 10, 180, 172, 30, cream);
-    c.text(t("Rek: ", "Rack: ") + duel.foeRack.length, 10, 226, 172, 12, muted);
+    c.text(t("PUNTEN", "POINTS"), 6, 180, 174, 10, muted);
+    c.text(duel.scores[1], 6, 196, 174, 30, cream);
+    c.text(t("Rek: ", "Rack: ") + duel.foeRack.length, 6, 240, 174, 12, muted);
   } else {
-    c.bar(24, 168, 144, duel.foe.hp, duel.foe.maxHp, "#d4566a");
+    c.bar(22, 182, 142, duel.foe.hp, duel.foe.maxHp, "#d4566a");
     if (foe.ruleText) {
-      c.box(18, 192, 156, 54, { fill: "#5a1f30cc", stroke: "#e38b91", radius: 8 });
-      c.paragraph(s(foe.ruleText), 22, 201, 148, 11, cream);
+      c.box(16, 204, 154, 52, { fill: "#5a1f30cc", stroke: "#e38b91", radius: 8 });
+      c.paragraph(s(foe.ruleText), 20, 212, 146, 11, cream);
     }
   }
   const thinking = duel.toMove === 1 && !duel.over;
@@ -521,15 +673,15 @@ function foePanel(ctx: Ctx, duel: Duel) {
   const words = banner?.value ?? (hurt ? s(foe.taunt) : null);
   const said = thinking ? t("Even denken", "Thinking") + ".".repeat(1 + (Math.floor(now / 250) % 3)) : words;
   if (said) {
-    c.box(18, 254, 156, 62, { fill: cream, radius: 12 });
-    c.paragraph(said, 24, 264, 144, 12, ink);
+    c.panel(14, 262, 158, 62, "parchment");
+    c.paragraph(said, 22, 273, 142, 12, ink);
   }
   const last = duel.last;
-  if (duel.note === "avalanche") c.paragraph(t("Lawine! Het bord is schoongeveegd.", "Avalanche! The board is swept clean."), 16, 322, 160, 12, "#cdeeff");
-  else if (duel.note === "roped") c.paragraph(t("Vastgebonden! Beurt gemist.", "Roped! Turn missed."), 16, 326, 160, 12, green);
-  else if (duel.note === "foepass") c.paragraph(t("Geen woord. Past.", "No word. Passes."), 16, 326, 160, 12, green);
-  else if (duel.note === "phoenix") c.paragraph(t("De veer redt je!", "The feather saves you!"), 16, 326, 160, 12, gold);
-  else if (last?.who === 1) c.paragraph(last.word + "  ·  " + last.points + (classic ? "" : t(" schade", " damage")), 16, 326, 160, 13, red);
+  if (duel.note === "avalanche") c.paragraph(t("Lawine! Het bord is schoongeveegd.", "Avalanche! The board is swept clean."), 14, 328, 158, 12, "#cdeeff");
+  else if (duel.note === "roped") c.paragraph(t("Vastgebonden! Beurt gemist.", "Roped! Turn missed."), 14, 332, 158, 12, green);
+  else if (duel.note === "foepass") c.paragraph(t("Geen woord. Past.", "No word. Passes."), 14, 332, 158, 12, green);
+  else if (duel.note === "phoenix") c.paragraph(t("De veer redt je!", "The feather saves you!"), 14, 332, 158, 12, gold);
+  else if (last?.who === 1) c.paragraph(last.word + "  ·  " + last.points + (classic ? "" : t(" schade", " damage")), 14, 332, 158, 13, red);
 }
 
 function bonusName(ctx: Ctx, source: string) {
@@ -545,7 +697,7 @@ function scorePanel(ctx: Ctx, duel: Duel) {
   const { app, c, s, t, now } = ctx;
   const run = app.saved.run;
   const result = game.currentPreview(app);
-  c.panel(718, 10, 172, 252);
+  c.panel(720, 6, 174, 258);
   const last = duel.last?.who === 0 ? duel.last : null;
   if (app.pending.length && result) {
     const bad = result.error || result.blocked;
@@ -585,7 +737,7 @@ function scorePanel(ctx: Ctx, duel: Duel) {
   }
   if (duel.spark) c.text("✦ " + t("Vonk: x2", "Spark: x2"), 718, 238, 172, 12, gold);
 
-  c.panel(718, 270, 172, 254);
+  c.panel(720, 268, 174, 260);
   if (duel.mode === "classic") {
     c.text(t("JOUW PUNTEN", "YOUR POINTS"), 718, 284, 172, 10, muted);
     c.text(duel.scores[0], 718, 302, 172, 34, gold);
@@ -612,37 +764,41 @@ function duelScreen(ctx: Ctx) {
   scorePanel(ctx, duel);
   rack(ctx, duel);
   c.button("☰  Menu", 16, 640, 110, () => (app.modal = "menu"));
-  infoLine(ctx, 486);
+  infoLine(ctx, 482);
   // Damage floats up from whoever took it.
   for (const e of app.effects) {
     if (e.kind !== "hit" && e.kind !== "hurt") continue;
     if (duel.mode === "classic") continue;
     const p = progress(e, now);
-    const x = e.kind === "hit" ? 36 : 744;
-    const y = (e.kind === "hit" ? 110 : 290) - p * 60;
-    const label = c.text(e.value!, x, y, 120, 34, e.kind === "hit" ? gold : red);
-    label.alpha = p > 0.7 ? (1 - p) / 0.3 : 1;
+    const x = e.kind === "hit" ? 33 : 747;
+    const y = (e.kind === "hit" ? 110 : 296) - p * 60;
+    const fade = p > 0.7 ? (1 - p) / 0.3 : 1;
+    c.text(e.value!, x + 2, y + 2, 120, 38, "#000000").alpha = fade * 0.65;
+    c.text(e.value!, x, y, 120, 38, e.kind === "hit" ? "#ffd86a" : red).alpha = fade;
   }
   if (duel.over) {
     const won = duel.over === "won";
-    c.box(230, 190, 440, 190, { fill: "#0a1b2ef5", to: "#162c47f5", stroke: won ? gold : red, line: 2, radius: 18 });
-    c.text(won ? t("Gewonnen!", "Victory!") : duel.over === "draw" ? t("Gelijkspel", "A draw") : t("De kou wint", "The cold wins"), 230, 214, 440, 34, won ? gold : cream);
-    c.text(duel.last ? duel.last.word + " · " + duel.last.points : "", 230, 268, 440, 16, muted);
-    c.button(t("Verder", "Continue"), 360, 314, 180, () => game.settle(app), "primary", 44, 17);
+    c.box(-300, -100, 1500, 900, { fill: "#040d1877" });
+    c.panel(210, 170, 480, 236, won ? "gold" : "danger");
+    portrait(ctx, game.foeOf(duel), 236, 206, 128, won ? "hurt" : duel.over === "draw" ? "idle" : "gloat", false);
+    c.text(won ? t("Gewonnen!", "Victory!") : duel.over === "draw" ? t("Gelijkspel", "A draw") : t("De kou wint", "The cold wins"), 370, 206, 300, 30, won ? gold : cream);
+    c.text(duel.last ? duel.last.word + " · " + duel.last.points : "", 370, 262, 300, 16, muted);
+    c.hover(c.button(t("Verder", "Continue"), 430, 320, 180, () => game.settle(app), "primary", 48, 17), { halo: true });
   }
 }
 
 // ── Rewards, shop, camp and events ──────────────────────────────────────────
 
-function cardFrame(ctx: Ctx, x: number, y: number, w: number, h: number, fn: (() => void) | null, glow = false) {
+function cardFrame(ctx: Ctx, x: number, y: number, w: number, h: number, fn: (() => void) | null, rare = false) {
   const id = ctx.c.bind(fn);
-  ctx.c.box(x, y + 5, w, h, { fill: "#06152466", radius: 14 });
-  ctx.c.box(x, y, w, h, { fill: "#25435f", to: "#142841", stroke: glow ? gold : "#5c7c96", line: glow ? 2 : 1, radius: 14 }, id);
+  ctx.c.panel(x, y, w, h, rare ? "gold" : "wood", id);
+  if (fn) ctx.c.hover(id, { lift: 7, grow: 0.035, halo: true });
   return id;
 }
 
 function giftCard(ctx: Ctx, gift: Gift, x: number, y: number, fn: () => void) {
   const { c, s, t } = ctx;
+  const start = c.layers.length;
   const rare = gift.kind === "charm" && !!charm(gift.id!).rare;
   const id = cardFrame(ctx, x, y, 200, 240, fn, rare);
   let kind: string, name: string, about: string;
@@ -668,6 +824,7 @@ function giftCard(ctx: Ctx, gift: Gift, x: number, y: number, fn: () => void) {
   c.text(kind, x, y + 10, 200, 10, muted, id);
   c.paragraph(name, x + 8, y + 132, 184, 15, gold, id);
   c.paragraph(about, x + 12, y + 180, 176, 12, cream, id);
+  c.claim(start, id);
 }
 
 function rewardScreen(ctx: Ctx) {
@@ -690,42 +847,52 @@ function shopScreen(ctx: Ctx) {
   const run = app.saved.run!;
   const shop = app.saved.shop!;
   topBar(ctx, t("De handelaar", "The trader"));
-  const price = (value: number, x: number, y: number, sold: boolean) => {
-    if (sold) return c.text(t("VERKOCHT", "SOLD"), x - 30, y + 2, 110, 12, muted);
-    c.image("coin", x, y, 20, 20);
-    c.text(value, x + 23, y, 40, 14, run.coins >= value ? gold : red, null, "left");
+  const price = (value: number, x: number, y: number, sold: boolean, id: number | null) => {
+    if (sold) return c.text(t("VERKOCHT", "SOLD"), x - 30, y + 2, 110, 12, muted, id);
+    c.image("coin", x, y, 20, 20, id);
+    c.text(value, x + 23, y, 40, 14, run.coins >= value ? gold : red, id, "left");
   };
   shop.charms.forEach((offer, i) => {
     const item = charm(offer.id);
     const x = 40 + i * 190;
-    const id = cardFrame(ctx, x, 74, 176, 214, offer.sold ? null : () => game.buy(app, "charms", i), !!item.rare);
-    c.image("charm_" + item.id, x + 56, 86, 64, 64, id);
-    c.paragraph(s(item.name), x + 6, 156, 164, 13, gold, id);
-    c.paragraph(s(item.text), x + 10, 198, 156, 11, cream, id);
-    price(item.price, x + 62, 258, offer.sold);
+    const id = cardFrame(ctx, x, 70, 176, 218, offer.sold ? null : () => game.buy(app, "charms", i), !!item.rare);
+    c.image("charm_" + item.id, x + 54, 84, 68, 68, id);
+    c.paragraph(s(item.name), x + 6, 158, 164, 13, gold, id);
+    c.paragraph(s(item.text), x + 12, 200, 152, 11, cream, id);
+    price(item.price, x + 62, 256, offer.sold, id);
   });
   shop.tiles.forEach((offer, i) => {
     const item = enchants[offer.tile.enchant!];
     const x = 40 + i * 190;
-    const id = cardFrame(ctx, x, 306, 176, 190, offer.sold ? null : () => game.buy(app, "tiles", i));
-    tile(ctx, offer.tile, x + 62, 318, 52, id);
-    c.text(s(item.name), x, 380, 176, 13, gold, id);
-    c.paragraph(s(item.text), x + 10, 404, 156, 11, cream, id);
-    price(offer.price, x + 62, 466, offer.sold);
+    const id = cardFrame(ctx, x, 298, 176, 192, offer.sold ? null : () => game.buy(app, "tiles", i));
+    const start = c.layers.length;
+    tile(ctx, offer.tile, x + 62, 312, 52, id);
+    c.claim(start, id);
+    c.text(s(item.name), x, 378, 176, 13, gold, id);
+    c.paragraph(s(item.text), x + 12, 402, 152, 11, cream, id);
+    price(offer.price, x + 62, 458, offer.sold, id);
   });
   shop.supplies.forEach((offer, i) => {
     const item = supply(offer.id);
-    const y = 74 + i * 150;
-    const id = cardFrame(ctx, 630, y, 230, 136, offer.sold ? null : () => game.buy(app, "supplies", i));
-    c.image("supply_" + item.id, 642, y + 12, 52, 52, id);
-    c.paragraph(s(item.name), 700, y + 16, 152, 13, gold, id);
-    c.paragraph(s(item.text), 642, y + 72, 206, 11, cream, id);
-    price(item.price, 724, y + 106, offer.sold);
+    const y = 70 + i * 150;
+    const id = cardFrame(ctx, 630, y, 230, 140, offer.sold ? null : () => game.buy(app, "supplies", i));
+    c.image("supply_" + item.id, 642, y + 14, 54, 54, id);
+    c.paragraph(s(item.name), 700, y + 18, 152, 13, gold, id);
+    c.paragraph(s(item.text), 644, y + 76, 202, 11, cream, id);
+    price(item.price, 724, y + 108, offer.sold, id);
   });
-  c.button(shop.removed ? t("Steen verwijderd", "Tile removed") : t("Steen weg · ", "Remove tile · ") + runs.REMOVE_PRICE, 630, 380, 230, shop.removed ? null : () => game.askRemove(app), "secondary", 46);
-  c.button(t("Verder klimmen", "Climb on"), 630, 440, 230, () => game.leave(app), "primary", 56, 17);
+  c.hover(
+    c.button(shop.removed ? t("Steen verwijderd", "Tile removed") : t("Steen weg · ", "Remove tile · ") + runs.REMOVE_PRICE, 630, 376, 230, shop.removed ? null : () => game.askRemove(app), "secondary", 46),
+    { tip: { title: t("Steen weg", "Remove a tile"), body: t("Een dunnere zak geeft vaker je beste letters.", "A thinner bag draws your best letters more often.") } },
+  );
+  c.button(t("Verder klimmen", "Climb on"), 630, 434, 230, () => game.leave(app), "primary", 56, 17);
+  const stall = c.bind(() => {});
+  c.image("scene_shop", 40, 500, 208, 104, stall);
+  c.hover(stall, { grow: 0.05 });
+  c.panel(262, 522, 300, 58, "parchment");
+  c.paragraph(t("Kijk gerust rond, klimmer!", "Have a good look, climber!"), 274, 543, 276, 13, ink);
   hud(ctx, run);
-  infoLine(ctx, 540);
+  infoLine(ctx, 560);
 }
 
 function campScreen(ctx: Ctx) {
@@ -733,25 +900,31 @@ function campScreen(ctx: Ctx) {
   const run = app.saved.run!;
   const camp = app.saved.camp!;
   topBar(ctx, t("Kamp", "Camp"));
-  c.image("node_camp", 405, 70 + Math.sin(now / 400), 90, 90);
-  c.panel(70, 176, 240, 300);
-  c.text(t("Uitrusten", "Rest"), 70, 198, 240, 24, gold);
-  c.paragraph(t("Herstel " + runs.restAmount(run) + " warmte bij het vuur.", "Restore " + runs.restAmount(run) + " warmth by the fire."), 90, 250, 200, 14, cream);
-  c.button(t("Slapen", "Sleep"), 110, 408, 160, () => game.rest(app), "primary", 46, 16);
-  c.panel(330, 176, 500, 300);
-  c.text(t("Of slijp één steen", "Or hone one tile"), 330, 198, 500, 24, gold);
+  c.image("scene_camp", 280, 62, 340, 170);
+  const ember = c.image("halo", 466, 160 + Math.sin(now / 300), 60, 60);
+  ember.alpha = 0.4;
+  ember.motion = "glow";
+  c.panel(60, 244, 250, 348);
+  c.text(t("Uitrusten", "Rest"), 60, 266, 250, 24, gold);
+  c.paragraph(t("Herstel " + runs.restAmount(run) + " warmte bij het vuur.", "Restore " + runs.restAmount(run) + " warmth by the fire."), 85, 320, 200, 14, cream);
+  c.image("supply_cocoa", 145, 408, 80, 80);
+  c.hover(c.button(t("Slapen", "Sleep"), 105, 520, 160, () => game.rest(app), "primary", 48, 16), { halo: true });
+  c.panel(330, 244, 510, 348);
+  c.text(t("Of slijp één steen", "Or hone one tile"), 330, 266, 510, 24, gold);
   camp.forge.forEach((option, i) => {
     const item = run.bag.find((b) => b.id === option.id);
     if (!item) return;
-    const x = 348 + i * 118;
-    const id = cardFrame(ctx, x, 246, 108, 212, () => game.forge(app, i));
-    tile(ctx, { ...item, enchant: option.enchant }, x + 28, 262, 52, id);
+    const x = 352 + i * 118;
+    const id = cardFrame(ctx, x, 312, 112, 250, () => game.forge(app, i));
+    const start = c.layers.length;
+    tile(ctx, { ...item, enchant: option.enchant }, x + 27, 332, 58, id);
+    c.claim(start, id);
     const magic = enchants[option.enchant];
-    c.paragraph(s(magic.name), x + 4, 336, 100, 12, gold, id);
-    c.paragraph(s(magic.text), x + 6, 380, 96, 11, cream, id);
+    c.paragraph(s(magic.name), x + 6, 412, 100, 12, gold, id);
+    c.paragraph(s(magic.text), x + 8, 460, 96, 11, cream, id);
   });
   hud(ctx, run);
-  infoLine(ctx, 540);
+  infoLine(ctx, 556);
 }
 
 function eventScreen(ctx: Ctx) {
@@ -760,16 +933,16 @@ function eventScreen(ctx: Ctx) {
   const state = app.saved.event!;
   const event = events.find((e) => e.id === state.id)!;
   topBar(ctx, s(event.title));
-  c.panel(150, 90, 600, 490, gold);
-  c.image("node_event", 405, 112, 90, 90);
-  c.paragraph(s(event.text), 190, 224, 520, 17, cream);
+  c.panel(150, 66, 600, 536, "gold");
+  c.image("scene_" + event.id, 238, 86, 424, 212);
+  c.paragraph(s(event.text), 190, 318, 520, 16, cream);
   if (state.choice === null)
     event.choices.forEach((choice, i) =>
-      c.button(s(choice.label), 280, 360 + i * 62, 340, runs.canChoose(run, choice) ? () => game.choose(app, i) : null, i ? "secondary" : "primary", 48, 16),
+      c.hover(c.button(s(choice.label), 280, 434 + i * 62, 340, runs.canChoose(run, choice) ? () => game.choose(app, i) : null, i ? "secondary" : "primary", 50, 16), { grow: 0.03, halo: true }),
     );
   else {
-    c.paragraph(state.outcome, 190, 360, 520, 18, gold);
-    c.button(t("Verder", "Continue"), 360, 480, 180, () => game.leave(app), "primary", 46, 17);
+    c.paragraph(state.outcome, 190, 428, 520, 18, gold);
+    c.hover(c.button(t("Verder", "Continue"), 360, 516, 180, () => game.leave(app), "primary", 48, 17), { halo: true });
   }
   hud(ctx, run);
 }
@@ -778,13 +951,14 @@ function endScreen(ctx: Ctx) {
   const { app, c, s, t } = ctx;
   const run = app.saved.run!;
   const won = app.screen === "victory";
-  c.panel(170, 70, 560, 560, won ? gold : red);
-  c.text(won ? t("De top!", "The summit!") : t("Ingesneeuwd", "Snowed in"), 170, 96, 560, 42, won ? gold : cream);
+  c.panel(170, 24, 560, 652, won ? "gold" : "danger");
+  c.text(won ? t("De top!", "The summit!") : t("Ingesneeuwd", "Snowed in"), 170, 46, 560, 38, won ? gold : cream);
+  c.image(won ? "scene_victory" : "scene_defeat", 270, 104, 360, 180);
   c.paragraph(
     won
       ? t("De IJskoning zwijgt. Boven de wolken heb jij het laatste woord.", "The Ice King falls silent. Above the clouds, you have the last word.")
       : t("De berg wint deze keer. Elke klim leert je nieuwe woorden.", "The mountain wins this time. Every climb teaches new words."),
-    220, 164, 460, 16, cream,
+    220, 298, 460, 15, cream,
   );
   const stage = run.region * runs.FLOORS + Math.max(0, run.floor) + 1;
   const rows: [string, string | number][] = [
@@ -795,23 +969,24 @@ function endScreen(ctx: Ctx) {
     [t("Beste woord", "Best word"), run.bestWord ? run.bestWord + " · " + run.bestPoints : "—"],
   ];
   rows.forEach(([label, value], i) => {
-    c.text(label, 230, 246 + i * 36, 200, 14, muted, null, "left");
-    c.text(value, 430, 246 + i * 36, 250, 16, cream);
+    c.box(220, 356 + i * 30, 460, 27, { fill: i % 2 ? "#00000000" : "#ffffff10", radius: 8 });
+    c.text(label, 236, 360 + i * 30, 200, 14, muted, null, "left");
+    c.text(value, 430, 359 + i * 30, 250, 15, cream);
   });
-  charmRow(ctx, run.charms, 450 - (run.charms.length * 45 - 5) / 2, 440, 40, 8);
+  charmRow(ctx, run.charms, 450 - (run.charms.length * 45 - 5) / 2, 518, 40, 8);
   if (won && !run.daily && run.ascent < runs.MAX_ASCENT)
-    c.text(t("Hoogte " + (run.ascent + 1) + " vrijgespeeld!", "Altitude " + (run.ascent + 1) + " unlocked!"), 170, 504, 560, 15, green);
-  c.button(t("Terug naar het dal", "Back to the valley"), 340, 548, 220, () => game.endGame(app), "primary", 48, 16);
-  infoLine(ctx, 640);
+    c.text(t("Hoogte " + (run.ascent + 1) + " vrijgespeeld!", "Altitude " + (run.ascent + 1) + " unlocked!"), 170, 576, 560, 15, green);
+  c.hover(c.button(t("Terug naar het dal", "Back to the valley"), 340, 610, 220, () => game.endGame(app), "primary", 48, 16), { halo: true });
+  infoLine(ctx, 482);
 }
 
 function resultScreen(ctx: Ctx) {
   const { app, c, s, t } = ctx;
   const duel = app.saved.duel!;
   const won = duel.over === "won";
-  c.panel(230, 150, 440, 390, won ? gold : "#3f5d78");
+  c.panel(230, 150, 440, 390, won ? "gold" : "wood");
   c.text(won ? t("Gewonnen!", "You win!") : duel.over === "draw" ? t("Gelijkspel", "A draw") : t("Verloren", "You lose"), 230, 178, 440, 40, won ? gold : cream);
-  c.image("foe_" + game.foeOf(duel).id, 400, 250, 100, 100);
+  portrait(ctx, game.foeOf(duel), 390, 236, 120, won ? "hurt" : duel.over === "draw" ? "idle" : "gloat", false);
   c.text(s(game.foeOf(duel).name), 230, 356, 440, 14, muted);
   c.text(duel.scores[0] + "  –  " + duel.scores[1], 230, 384, 440, 34, cream);
   c.button(t("Nog een keer", "Play again"), 270, 466, 170, () => game.startClassic(app), "primary", 46, 16);
@@ -830,7 +1005,7 @@ function modals(ctx: Ctx) {
   // The shade swallows taps meant for the screen underneath.
   c.box(-300, -100, 1500, 900, { fill: "#040d18bb" }, c.bind(close));
   const frame = (x: number, y: number, w: number, h: number, title: string) => {
-    c.box(x, y, w, h, { fill: "#1a3350", to: "#0f2138", stroke: gold, radius: 18 }, c.bind(() => {}));
+    c.panel(x, y, w, h, "gold", c.bind(() => {}));
     c.text(title, x, y + 18, w, 22, gold);
   };
   if (app.modal === "menu") {
@@ -862,7 +1037,10 @@ function modals(ctx: Ctx) {
     frame(190, 220, 520, 250, t("Welke steen laat je achter?", "Which tile do you leave behind?"));
     picks.forEach((id, i) => {
       const item = run.bag.find((b) => b.id === id);
-      if (item) tile(ctx, item, 220 + i * 80, 300, 60, c.bind(() => game.remove(app, id)));
+      if (!item) return;
+      const tap = c.bind(() => game.remove(app, id));
+      tile(ctx, item, 220 + i * 80, 300, 60, tap);
+      c.hover(tap, { lift: 6, grow: 0.08, halo: true, tip: tileTip(ctx, item) });
     });
     c.button(t("Annuleren", "Cancel"), 390, 406, 120, close);
   } else if (app.modal === "bag") bagModal(ctx, frame, close);
@@ -879,9 +1057,11 @@ function bagModal(
   frame(80, 50, 740, 600, t("Jouw zak", "Your bag") + " · " + tiles.length);
   const per = 14;
   const step = tiles.length > per * 8 ? 40 : 50;
-  tiles.slice(0, per * Math.floor(500 / step)).forEach((item, i) =>
-    tile(ctx, item, 104 + (i % per) * 50, 100 + Math.floor(i / per) * step, Math.min(40, step - 6), null),
-  );
+  tiles.slice(0, per * Math.floor(500 / step)).forEach((item, i) => {
+    const id = c.bind(() => {});
+    tile(ctx, item, 104 + (i % per) * 50, 100 + Math.floor(i / per) * step, Math.min(40, step - 6), id);
+    c.hover(id, { lift: 3, grow: 0.15, tip: tileTip(ctx, item) });
+  });
   c.button(t("Sluiten", "Close"), 390, 596, 120, close, "primary");
 }
 

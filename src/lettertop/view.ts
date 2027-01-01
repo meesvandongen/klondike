@@ -386,6 +386,72 @@ function routeCard(ctx: Ctx, run: Run, route: Route, index: number, x: number) {
   c.claim(start, id);
 }
 
+/** How far the next boss is, and what beating it brings. */
+function ahead({ t }: Ctx, run: Run) {
+  const left = runs.STEPS - 1 - run.step;
+  const top = run.region === runs.REGIONS - 1;
+  const after = top
+    ? t("daarna sta je op de top", "then you stand on the summit")
+    : t("daarna weer helemaal warm en nieuwe hints", "then full warmth and new hints");
+  const until = !left
+    ? t("Dit is de baas", "This is the boss")
+    : left === 1
+      ? t("Nog 1 duel tot de baas", "1 duel to the boss")
+      : t("Nog " + left + " duels tot de baas", left + " duels to the boss");
+  return until + " · " + after;
+}
+
+/** The whole climb, bottom to top: duels, bosses and where you warm up. */
+function trail(ctx: Ctx, run: Run) {
+  const { c, s, t } = ctx;
+  c.panel(16, 66, 150, 536);
+  c.text(t("DE KLIM", "THE CLIMB"), 16, 78, 150, 11, muted);
+  const here = runs.stageOf(run);
+  const x = 50;
+  // Lay out the stops first, so the path can be drawn underneath them.
+  const heights: number[] = [];
+  for (let y = 578, region = 0; region < runs.REGIONS; region++) {
+    for (let step = 0; step < runs.STEPS; step++, y -= step === runs.STEPS ? 32 : 31) heights.push(y);
+    heights.push(y);
+    y -= 31;
+  }
+  const walked = (here - 1) + run.region;
+  heights.slice(1).forEach((to, i) =>
+    c.box(x - 2, to, 4, heights[i] - to, { fill: i < walked ? green : "#5b7690" }),
+  );
+  let at = 0;
+  for (let region = 0; region < runs.REGIONS; region++) {
+    for (let step = 0; step < runs.STEPS; step++) {
+      const stage = region * runs.STEPS + step + 1;
+      const done = stage < here;
+      const now = stage === here;
+      const boss = step === runs.STEPS - 1;
+      const y = heights[at++];
+      const id = c.bind(() => {});
+      if (now) c.box(22, y - 15, 138, 30, { fill: "#f4ca8330", stroke: gold, line: 2, radius: 15 });
+      if (boss) {
+        const foe = foes[region][4];
+        const face = c.image(foeArt(foe, done ? "hurt" : "idle"), x - 17, y - 17, 34, 34, id);
+        if (done) face.alpha = 0.6;
+        c.text(now ? t("Baas · hier", "Boss · here") : t("Baas", "Boss"), 72, y - 8, 90, 13, now ? gold : done ? muted : red, id, "left");
+        c.hover(id, { grow: 0.12, tip: { title: s(foe.name), body: s(foe.ruleText ?? foe.greet) } });
+      } else {
+        c.box(x - 9, y - 9, 18, 18, { fill: done ? green : now ? gold : "#132c47", stroke: now ? "#fff0cd" : "#8fa8c0", line: 2, radius: 9 }, id);
+        if (done) c.text("✓", x - 9, y - 8, 18, 12, ink, id);
+        if (now) c.text(t("Je bent hier", "You are here"), 72, y - 8, 90, 12, gold, id, "left");
+        else if (step === 0) c.text(s(regions[region].name), 72, y - 7, 90, 11, muted, id, "left");
+      }
+    }
+    const top = region === runs.REGIONS - 1;
+    const passed = region < run.region;
+    const y = heights[at++];
+    const id = c.bind(() => {});
+    if (top) c.text("★", x - 14, y - 14, 28, 22, gold, id);
+    else c.image("supply_cocoa", x - 12, y - 12, 24, 24, id).alpha = passed ? 0.5 : 1;
+    c.text(top ? t("De top", "Summit") : t("Weer warm", "Warm again"), 72, y - 7, 90, 12, top ? gold : green, id, "left");
+  }
+}
+
 /** The ways on from here. */
 function pathScreen(ctx: Ctx) {
   const { app, c, s, t } = ctx;
@@ -394,28 +460,17 @@ function pathScreen(ctx: Ctx) {
   c.image("map_" + run.region, 180, 64, 540, 538).alpha = 0.55;
   const both = run.routes.length > 1;
   run.routes.forEach((route, i) => routeCard(ctx, run, route, i, both ? 184 + i * 274 : 321));
-  c.button(t("Mijn letters", "My letters") + " (" + run.bag.length + ")", 360, 566, 180, () => game.openBag(app), "secondary", 36, 13);
-  // The way up on the left, the boss on the right.
-  c.panel(16, 66, 150, 536);
-  c.text(t("DE KLIM", "THE CLIMB"), 16, 84, 150, 11, muted);
-  regions.forEach((_, i) => {
-    const region = regions.length - 1 - i;
-    const y = 112 + i * 130;
-    const now = region === run.region;
-    c.box(30, y, 122, 104, { fill: now ? "#f4ca8322" : "#ffffff0a", stroke: now ? gold : "#3f5d78", line: now ? 2 : 1, radius: 12 });
-    c.paragraph(s(regions[region].name), 34, y + 14, 114, 13, now ? gold : muted);
-    for (let step = 0; step < runs.STEPS; step++) {
-      const done = region < run.region || (now && step < run.step);
-      const current = now && step === run.step;
-      c.box(40 + step * 27, y + 68, 18, 18, { fill: done ? green : current ? gold : "#06152488", stroke: "#8fa8c0", radius: 9 });
-    }
-  });
+  c.box(184, 566, 532, 36, { fill: "#06152499", radius: 12 });
+  c.text(ahead(ctx, run), 184, 576, 532, 14, cream);
+  trail(ctx, run);
+  // The boss of this region on the right.
   c.panel(734, 66, 150, 536, "danger");
   const boss = foes[run.region][4];
   c.text(t("DE BAAS", "THE BOSS"), 734, 82, 150, 11, muted);
   portrait(ctx, boss, 757, 100, 104);
   c.paragraph(s(boss.name), 742, 214, 134, 13, gold);
   if (boss.ruleText) c.paragraph(s(boss.ruleText), 746, 258, 126, 12, cream);
+  c.button(t("Mijn letters", "My letters") + " (" + run.bag.length + ")", 742, 550, 134, () => game.openBag(app), "secondary", 38, 12);
   if (run.daily) c.text(t("Dagklim ", "Daily ") + run.daily, 734, 376, 150, 11, muted);
   if (run.bestWord) {
     c.text(t("BESTE WOORD", "BEST WORD"), 734, 420, 150, 11, muted);
@@ -607,6 +662,13 @@ function foePanel(ctx: Ctx, duel: Duel) {
       c.box(16, 204, 154, 52, { fill: "#5a1f30cc", stroke: "#e38b91", radius: 8 });
       c.paragraph(s(foe.ruleText), 20, 212, 146, 11, cream);
     }
+  }
+  if (!classic) {
+    const run = app.saved.run!;
+    const left = runs.STEPS - 1 - run.step;
+    c.panel(6, 378, 174, 60);
+    c.text(t("Stap ", "Step ") + runs.stageOf(run) + " / " + runs.REGIONS * runs.STEPS, 6, 390, 174, 13, gold);
+    c.text(!left ? t("Baasduel", "Boss duel") : left === 1 ? t("Hierna de baas", "Boss comes next") : t("Baas na nog " + (left - 1) + " duels", "Boss after " + (left - 1) + " more duels"), 6, 412, 174, 11, muted);
   }
   const thinking = duel.toMove === 1 && !duel.over;
   const banner = app.effects.find((e) => e.kind === "banner");
@@ -820,6 +882,10 @@ function rewardScreen(ctx: Ctx) {
     c.text(t("De baas is verslagen: je bent weer helemaal warm.", "Boss beaten: you are warm right through."), 150, 148, 600, 15, green);
   const left = (900 - reward.gifts.length * 216 + 16) / 2;
   reward.gifts.forEach((gift, i) => giftCard(ctx, gift, left + i * 216, 190, () => game.takeReward(app, i)));
+  // `run` still stands on the duel just won.
+  const next = { ...run, step: (run.step + 1) % runs.STEPS, region: run.region + (runs.isBoss(run) ? 1 : 0) };
+  c.box(150, 478, 600, 34, { fill: "#061524cc", radius: 12 });
+  c.text(ahead(ctx, next), 150, 487, 600, 14, cream);
   hud(ctx, run);
   infoLine(ctx, 560);
 }

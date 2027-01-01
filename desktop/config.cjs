@@ -3,6 +3,7 @@ const games = require("./games.json");
 const game = process.env.GAME || "klondike";
 if (!Object.hasOwn(games, game)) throw new Error("Unknown game: " + game);
 require("../scripts/build-verifier.cjs");
+require("../scripts/build-dealer.cjs")("desktop/output/dealer.cjs", "node");
 const { appId, ...windowOptions } = games[game];
 fs.mkdirSync("desktop/output", { recursive: true });
 fs.writeFileSync("desktop/output/game.json", JSON.stringify({ game, windowOptions }));
@@ -17,6 +18,7 @@ fs.writeFileSync(
       "desktop/updates.cjs",
       "desktop/native.cjs",
       "desktop/output/verifier.cjs",
+      "desktop/output/dealer.cjs",
       "desktop/output/update.json",
       "desktop/output/game.json",
       "desktop/build/*.bundle",

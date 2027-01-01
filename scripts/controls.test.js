@@ -7,13 +7,16 @@ import {
   levels,
   dealGame,
   dealList,
+  takeSeed,
+  addSeed,
+  READY,
   dropTarget,
   clock,
   flightProgress,
   flightTime,
 } from "../desktop/controls";
 import deals from "../src/shared/deals.json";
-import { variants, prove } from "./find-deals";
+import { variants, prove, findSeed } from "../src/shared/winnable";
 import * as klondike from "../src/klondike/game";
 import * as freecell from "../src/freecell/game";
 import * as spider from "../src/spider/game";
@@ -281,4 +284,26 @@ void test("a new game is one of the listed deals", () => {
       (seed) => cards(freecell.newState({ numCells: 1, seed })) === cards(state),
     ),
   );
+});
+
+void test("listed deals are not repeated and fresh ones come first", () => {
+  const pool = { ready: {}, used: {} };
+  const taken = deals["spider-4"].map(() => takeSeed("spider-4", pool));
+  assert.equal(new Set(taken).size, deals["spider-4"].length);
+  for (const seed of [2000001, 2000001, 2000002, 2000003, 2000004])
+    addSeed("spider-4", seed, pool);
+  assert.equal(pool.ready["spider-4"].length, READY);
+  assert.equal(takeSeed("spider-4", pool), 2000001);
+  const saved = profile("spider", JSON.parse(JSON.stringify({ deals: pool })));
+  assert.deepEqual(saved.deals, pool);
+});
+
+void test("fresh seeds are proven winnable and match the difficulty", () => {
+  let n = 0;
+  const random = () => (n = (n + 0.6180339887) % 1);
+  for (const list of ["klondike-draw1-easy", "freecell-4", "tripeaks-nowrap"]) {
+    const seed = findSeed(list, random);
+    assert.ok(seed >= 1000000);
+    assert.ok(prove(variants.find((v) => list.startsWith(v[0])), seed));
+  }
 });

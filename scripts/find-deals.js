@@ -5,32 +5,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import { Worker, isMainThread, parentPort } from "node:worker_threads";
-import { engines, solvers, replay } from "./solvers";
-
-// [list, game, options for newState, deals wanted, solver node limit]
-/** @type {[string, string, object, number, number][]} */
-export const variants = [
-  ["klondike-draw1", "klondike", { draw: 1 }, 900, 60000],
-  ["klondike-draw3", "klondike", { draw: 3 }, 900, 60000],
-  ["freecell-4", "freecell", { numCells: 4 }, 500, 50000],
-  ["freecell-2", "freecell", { numCells: 2 }, 500, 50000],
-  ["freecell-1", "freecell", { numCells: 1 }, 400, 50000],
-  ["spider-1", "spider", { suits: 1 }, 300, 3000],
-  ["spider-2", "spider", { suits: 2 }, 300, 5000],
-  ["spider-4", "spider", { suits: 4 }, 150, 15000],
-  ["tripeaks-wrap", "tripeaks", { wrap: true }, 500, 200000],
-  ["tripeaks-nowrap", "tripeaks", { wrap: false }, 500, 200000],
-  ["pyramid-3", "pyramid", { maxCycles: 3 }, 500, 500000],
-  ["pyramid-1", "pyramid", { maxCycles: 1 }, 500, 500000],
-  ["pyramid-0", "pyramid", { maxCycles: 0 }, 300, 500000],
-];
-
-// Returns the solver's effort if this seed is proven winnable, else 0.
-export function prove([, game, options, , maxNodes], seed) {
-  const deal = () => engines[game].newState({ ...options, seed });
-  const result = solvers[game](deal(), maxNodes);
-  return result && replay(game, deal(), result.moves) ? result.nodes + 1 : 0;
-}
+import { variants, prove } from "../src/shared/winnable";
 
 const CHUNK = 10;
 

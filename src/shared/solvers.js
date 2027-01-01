@@ -1,13 +1,13 @@
-// Offline solvers behind src/shared/deals.json. Each takes a freshly dealt game
+// Solvers behind every winnable deal, listed or made while playing. Each takes a freshly dealt game
 // state and returns the moves that win it, or null if none were found within the
 // node limit. replay() plays those moves through the real game engines, which is
 // what proves a deal winnable. Searches are deterministic: no clocks, no chance.
-import * as klondike from "../src/klondike/game";
-import * as freecell from "../src/freecell/game";
-import * as spider from "../src/spider/game";
-import * as pyramid from "../src/pyramid/game";
-import * as tripeaks from "../src/tripeaks/game";
-import { rankValue, SUITS } from "../src/shared/deck";
+import * as klondike from "../klondike/game";
+import * as freecell from "../freecell/game";
+import * as spider from "../spider/game";
+import * as pyramid from "../pyramid/game";
+import * as tripeaks from "../tripeaks/game";
+import { rankValue, SUITS } from "./deck";
 
 export const engines = { klondike, freecell, spider, pyramid, tripeaks };
 
@@ -34,6 +34,22 @@ const pack = (card) =>
   SUITS.indexOf(card.suit) * 13 + rankValue(card.rank) - 1 + (card.faceUp ? 0 : HIDDEN);
 const chain = (a, b) => red(a) !== red(b) && rankOf(b) === rankOf(a) - 1;
 
+// Positions already searched are remembered as 53-bit hashes, not as text, to
+// keep memory small. replay() checks every win, so a collision cannot lie.
+function hash(text) {
+  let a = 0x811c9dc5;
+  let b = 0x01000193;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    a = Math.imul(a ^ c, 0x01000193);
+    b = Math.imul(b ^ c, 0x5bd1e995);
+  }
+  return (a >>> 0) * 0x200000 + (b >>> 11);
+}
+
+// The most positions waiting to be searched. The weakest are forgotten.
+const FRONTIER = 20000;
+
 class Heap {
   items = [];
   push(priority, value) {
@@ -42,6 +58,11 @@ class Heap {
     items.push(null);
     for (let up; i && items[(up = (i - 1) >> 1)][0] < priority; i = up) items[i] = items[up];
     items[i] = [priority, value];
+    // A list sorted from best to worst is still a heap.
+    if (items.length > 2 * FRONTIER) {
+      items.sort((a, b) => b[0] - a[0]);
+      items.length = FRONTIER;
+    }
   }
   pop() {
     const items = this.items;
@@ -62,13 +83,15 @@ class Heap {
 
 function search(start, { expand, key, score, won }, maxNodes) {
   const open = new Heap();
-  const seen = new Set([key(start)]);
+  const seen = new Set([hash(key(start))]);
   open.push(score(start), { state: start, depth: 0 });
   let nodes = 0;
   while (open.items.length && nodes++ < maxNodes) {
     const node = open.pop();
-    for (const [state, moves] of expand(node.state)) {
-      const k = key(state);
+    const children = expand(node.state);
+    node.state = null; // Only the moves that led here are still needed.
+    for (const [state, moves] of children) {
+      const k = hash(key(state));
       if (seen.has(k)) continue;
       seen.add(k);
       const child = { state, moves, parent: node, depth: node.depth + 1 };
@@ -443,7 +466,7 @@ function spiderSearch(game, maxNodes) {
     const seen = new Set();
     const ready = [];
     const add = (node) => {
-      const k = key(node.state);
+      const k = hash(key(node.state));
       if (seen.has(k)) return;
       seen.add(k);
       node.score = score(node.state);
@@ -454,15 +477,21 @@ function spiderSearch(game, maxNodes) {
     const budget = last ? maxNodes * 3 : maxNodes;
     for (let n = 0; open.items.length && n < budget; n++, nodes++) {
       const node = open.pop();
-      if (!last && node.state.t.every((col) => col.length)) ready.push(node);
-      for (const [state, moves] of expand(node.state)) {
+      const dealable = !last && node.state.t.every((col) => col.length);
+      if (dealable) {
+        ready.push(node);
+        if (ready.length >= 8 * WIDTH) best(ready);
+      }
+      const children = expand(node.state);
+      // Positions waiting to be dealt on keep their state. Others can drop it.
+      if (!dealable) node.state = null;
+      for (const [state, moves] of children) {
         const child = { state, moves, parent: node, depth: node.depth + 1 };
         if (state.done === 8) return { moves: path(child), nodes };
         add(child);
       }
     }
-    ready.sort((a, b) => b.score - a.score || a.depth - b.depth);
-    stage = ready.slice(0, WIDTH).map((node) => {
+    stage = best(ready).map((node) => {
       const state = deal(node.state);
       return { state, moves: [...path(node), ["deal"]] };
     });
@@ -470,6 +499,13 @@ function spiderSearch(game, maxNodes) {
     if (win) return { moves: win.moves, nodes };
   }
   return null;
+
+  // Keep only the strongest positions.
+  function best(list) {
+    list.sort((a, b) => b.score - a.score || a.depth - b.depth);
+    list.length = Math.min(list.length, WIDTH);
+    return list;
+  }
 
   function path(node) {
     const moves = [];

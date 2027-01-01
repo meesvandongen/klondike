@@ -18,22 +18,26 @@ Each variant ships as its own executable (Klondike.exe / FreeCell.app / etc.) wi
 ## Winnable deals
 
 Every Klondike, FreeCell, Spider, TriPeaks and Pyramid deal can be won, at
-every difficulty. Games are dealt from `src/shared/deals.json`, a list of
-shuffle seeds per setting. Each one was solved offline and the solution
-replayed through the game rules. A winnable deal can still be lost by playing
+every difficulty. While you play, a background worker tries new shuffles until it can win one,
+and keeps three ready for the current setting. A deal counts only after its
+solution has been replayed through the game rules. Before one is ready, such
+as on the very first start, the game uses a seed from
+`src/shared/deals.json`, which was proven the same way, and does not use it
+again until the whole list is spent. A winnable deal can still be lost by playing
 the wrong moves; Undo steps back. Klondike difficulty follows how hard the
 solver had to work, which is only a rough guide to how hard a person finds it.
 
 Hearts hands are random, because winning depends on how the opponents play.
 
-After changing a game's rules or the shuffle, run `pnpm run deals` to rebuild
-the lists. It takes an hour or more.
+After changing a game's rules or the shuffle, delete `desktop/output/deals` and
+run `pnpm run deals` to rebuild the lists. It takes an hour or more.
 
 ## Layout
 
 - `src/<game>/game.ts` — rules engine (state, moves, win, undo, hint, auto-play).
   Hearts adds `ai.ts`.
-- `src/shared/` — card types, deck, shuffle, winnable deals and hover highlight rules.
+- `src/shared/` — card types, deck, shuffle, solvers, winnable deals and hover
+  highlight rules.
 - `desktop/` — the ReactLynx interface and the Lynxtron host.
 - `web/` — the browser host page for that same interface.
 

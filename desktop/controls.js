@@ -37,7 +37,15 @@ export function maxZoom(game) {
 }
 export function profile(game, data = {}) {
   const count = (n) => (Number.isSafeInteger(n) && n > 0 ? n : 0);
+  // Saved seed lists, by deal list.
+  const seeds = (saved) =>
+    Object.fromEntries(
+      Object.entries(saved ?? {})
+        .filter(([list, value]) => Object.hasOwn(deals, list) && Array.isArray(value))
+        .map(([list, value]) => [list, value.filter((seed) => count(seed))]),
+    );
   return {
+    deals: { ready: seeds(data.deals?.ready), used: seeds(data.deals?.used) },
     difficulty: levels.includes(data.difficulty)
       ? data.difficulty
       : game === "hearts"
@@ -70,14 +78,36 @@ export function dealList(game, { difficulty, draw }) {
   }[game];
 }
 
-// Every solitaire deal comes from a list of seeds proven winnable. Hearts is
-// played against opponents, so its hands stay random.
-export function dealGame(game, rules, options) {
+// How many fresh deals to keep waiting for each setting.
+export const READY = 3;
+
+// Fresh deals found while playing come first. Until there is one, use a deal
+// from deals.json that has not been played here. pool is changed to match.
+export function takeSeed(list, pool) {
+  const fresh = pool.ready[list]?.shift();
+  if (fresh !== undefined) return fresh;
+  let used = pool.used[list] ?? [];
+  let left = deals[list].filter((seed) => !used.includes(seed));
+  // All played, faster than new ones could be found: go round again.
+  if (!left.length) [used, left] = [[], deals[list]];
+  const seed = left[Math.floor(Math.random() * left.length)];
+  pool.used[list] = [...used, seed];
+  return seed;
+}
+
+export function addSeed(list, seed, pool) {
+  const ready = pool.ready[list] ?? [];
+  if (ready.length < READY && !ready.includes(seed)) pool.ready[list] = [...ready, seed];
+}
+
+// Every solitaire deal is proven winnable. Hearts is played against opponents,
+// so its hands stay random.
+export function dealGame(game, rules, options, pool = { ready: {}, used: {} }) {
   const level = levels.indexOf(options.difficulty);
   const { draw, targetScore } = options;
-  const seeds = deals[dealList(game, options)];
+  const list = dealList(game, options);
   return rules.newState({
-    seed: seeds?.[Math.floor(Math.random() * seeds.length)],
+    seed: list && takeSeed(list, pool),
     draw,
     targetScore,
     numCells: [4, 2, 1][level],

@@ -14,6 +14,9 @@ import {
   profile,
   maxZoom,
   dealGame,
+  dealList,
+  addSeed,
+  READY,
   dropTarget,
   flightProgress,
   flightTime,
@@ -50,7 +53,11 @@ function Game({ initial }) {
   const [options, save] = useState(initial);
   const [draft, edit] = useState(initial);
   const [page, show] = useState("");
-  const [state, setState] = useState(() => dealGame(game, rules, initial));
+  // Winnable deals waiting and already played. It changes on its own, apart from
+  // the options, so every save takes the latest.
+  const [pool] = useState(() => initial.deals);
+  const [dealer] = useState(() => ({ busy: false }));
+  const [state, setState] = useState(() => dealGame(game, rules, initial, pool));
   const [seconds, tick] = useState(0);
   const [selected, select] = useState(null);
   const [message, notify] = useState("");
@@ -97,10 +104,37 @@ function Game({ initial }) {
     return () => clearInterval(timer);
   }, [state]);
 
+  function store(data) {
+    NativeModules.bridge.send("saveProfile", { ...data, deals: pool });
+  }
   function persist(data) {
     save(data);
-    NativeModules.bridge.send("saveProfile", data);
+    store(data);
   }
+  // Ask the host for fresh deals, one at a time, until enough are waiting.
+  function stockUp(prefs) {
+    const list = dealList(game, prefs);
+    if (!list || dealer.busy || (pool.ready[list]?.length ?? 0) >= READY) return;
+    dealer.busy = true;
+    NativeModules.bridge.send("findDeal", { list });
+  }
+  useEffect(() => {
+    const events = lynx.getJSModule("GlobalEventEmitter");
+    const receive = (raw) => {
+      const { list, seed } = JSON.parse(raw);
+      dealer.busy = false;
+      addSeed(list, seed, pool);
+      store(options);
+      stockUp(options);
+    };
+    events.addListener("deal", receive);
+    return () => events.removeListener("deal", receive);
+  });
+  useEffect(() => {
+    // Remember the deal just taken, then replace it.
+    if (dealList(game, options)) store(options);
+    stockUp(options);
+  }, [state]);
 
   function update(ok, next = null, automatic = true, prefs = options, dragged = null) {
     unhover();
@@ -257,7 +291,7 @@ function Game({ initial }) {
     notify("");
     fly(null);
     tick(0);
-    setState(dealGame(game, rules, prefs));
+    setState(dealGame(game, rules, prefs, pool));
   }
   function command(key) {
     if (key === "hover" || key.startsWith("hover ")) {

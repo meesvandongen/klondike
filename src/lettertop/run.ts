@@ -25,8 +25,8 @@ export interface Run extends Loadout {
   /** The paths open from here; one alone before a boss. */
   routes: Route[];
   chosen: number;
-  /** What the gentle and the steep path give at each step of this region. */
-  plan: [RewardKind, RewardKind][];
+  /** The rewards on offer at each step: two where the way forks, else one. */
+  plan: RewardKind[][];
   /** The paths walked so far in this region. */
   taken: Route[];
   hints: number;
@@ -97,13 +97,15 @@ export function newRun(options: {
   return run;
 }
 
-/** Decide every reward of a region up front, so the whole way can be seen. */
+/**
+ * Decide every reward of a region up front, so the whole way can be seen: a
+ * fork, then a stop where everyone gets magic, then a fork again. The gentle
+ * way of a fork gives a charm or the workbench, the steep one a strong charm.
+ */
 export function planRegion(run: Run) {
   run.taken = [];
-  run.plan = Array.from({ length: STEPS - 1 }, () => [
-    sample(run.rng, ["charm", "workshop"] as const, 1)[0],
-    sample(run.rng, ["strong", "tiles"] as const, 1)[0],
-  ]);
+  const gentle = sample(run.rng, ["charm", "workshop"] as const, 2);
+  run.plan = [[gentle[0], "strong"], ["tiles"], [gentle[1], "strong"]];
 }
 
 /** Lay out the ways on from here. */
@@ -114,12 +116,8 @@ function openRoutes(run: Run) {
     return;
   }
   const met = run.taken.map((route) => route.foe);
-  const [a, b] = sample(run.rng, [0, 1, 2, 3].filter((i) => !met.includes(i)), 2);
-  const [gentle, steep] = run.plan[run.step];
-  run.routes = [
-    { foe: a, steep: false, reward: gentle },
-    { foe: b, steep: true, reward: steep },
-  ];
+  const foes = sample(run.rng, [0, 1, 2, 3].filter((i) => !met.includes(i)), 2);
+  run.routes = run.plan[run.step].map((reward, side) => ({ foe: foes[side], steep: side > 0, reward }));
 }
 
 export const isBoss = (run: Run) => run.step === STEPS - 1;

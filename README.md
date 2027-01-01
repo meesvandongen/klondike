@@ -24,8 +24,8 @@ opponents; your word score is the damage you deal, and theirs costs warmth.
   with its own house rule. Warmth carries over from duel to duel.
 - **Above the clouds**: after the summit you can keep climbing. Five new
   animals live there, each with a trick, and every stretch is tougher.
-- **Paths**: a painted map of each region, whose trail forks before every duel
-  into a gentle and a steep way. Rewards show all the way to the boss; the next
+- **Paths**: a painted map of each region, whose trail forks into a
+  gentle and a steep way, around a fixed stop where everyone gets a magic tile. Rewards show all the way to the boss; the next
   two opponents show their health and attack.
 - **Pick one of three**: gentle paths give a charm (23, most of them small
   helps) or the workbench (remove, double or keep a letter); steep paths give a

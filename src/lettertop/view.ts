@@ -368,7 +368,8 @@ function routeCard(ctx: Ctx, run: Run, route: Route, index: number, y: number) {
   const x = 478;
   const tough = route.steep || boss;
   const id = cardFrame(ctx, x, y, 406, 240, () => game.fight(app, index), tough);
-  const title = boss ? t("DE BAAS", "THE BOSS") : route.steep ? t("STEIL PAD", "STEEP PATH") : t("RUSTIG PAD", "GENTLE PATH");
+  const single = !boss && run.routes.length < 2;
+  const title = boss ? t("DE BAAS", "THE BOSS") : single ? t("VASTE HALTE · IEDEREEN KOMT HIER LANGS", "FIXED STOP · EVERYONE PASSES HERE") : route.steep ? t("STEIL PAD", "STEEP PATH") : t("RUSTIG PAD", "GENTLE PATH");
   c.text(title, x + 16, y + 16, 374, 14, tough ? red : green, id);
   c.image(foeArt(foe, "idle"), x + 18, y + 40, 92, 92, id);
   c.paragraph(s(foe.name), x + 12, y + 136, 104, 13, gold, id);
@@ -390,7 +391,7 @@ function routeCard(ctx: Ctx, run: Run, route: Route, index: number, y: number) {
   c.text(boss ? t("ALS JE WINT", "IF YOU WIN") : t("BELONING", "REWARD"), x + 188, y + 108, 196, 10, muted, id, "left");
   c.text(s(reward.name), x + 188, y + 122, 196, 15, gold, id, "left");
   c.paragraph(s(reward.about), x + 186, y + 144, 202, 11, cream, id, "left");
-  c.text(t("Kies dit pad", "Take this path"), x + 16, y + (foe.ruleText ? 214 : 200), 374, 15, tough ? red : green, id);
+  c.text(single || boss ? t("Op weg", "Onwards") : t("Kies dit pad", "Take this path"), x + 16, y + (foe.ruleText ? 214 : 200), 374, 15, tough ? red : green, id);
   c.claim(start, id);
 }
 
@@ -434,37 +435,40 @@ const pathTip = (ctx: Ctx, run: Run, route: Route, step: number): Tip => {
   const stats = runs.foeFor({ ...run, step }, route);
   const reward = rewardLooks[route.reward];
   return {
-    title: route.steep ? ctx.t("Steil pad", "Steep path") : ctx.t("Rustig pad", "Gentle path"),
+    title: run.plan[step]?.length < 2 ? ctx.t("Vaste halte", "Fixed stop") : route.steep ? ctx.t("Steil pad", "Steep path") : ctx.t("Rustig pad", "Gentle path"),
     body: ctx.t("Leven ", "Health ") + stats.maxHp + " · " + ctx.t("aanval ± ", "attack ± ") + runs.attackOf(stats) + ". " + ctx.t("Beloning: ", "Reward: ") + ctx.s(reward.name),
     art: reward.art,
   };
 };
 
-/** This region as a painted chart: the trail forks at every step. */
+/** This region as a painted chart: where the trail forks, and where it does not. */
 function regionMap(ctx: Ctx, run: Run) {
   const { app, c, s, t } = ctx;
   c.image("map_" + runs.themeOf(run), 16, 66, 450, 536);
   const { left, middle, right, forks } = MAP;
   const joins = [528, 428, 328, 228];
+  // Which columns each step's stops stand in: both sides of a fork, or the middle.
+  const columns = (step: number) => (run.plan[step].length > 1 ? [left, right] : [middle]);
   for (let step = 0; step < runs.STEPS - 1; step++) {
     const done = step < run.step;
-    for (const [side, x] of [left, right].entries()) {
-      const walked = done && run.taken[step]?.steep === !!side;
+    columns(step).forEach((x, side) => {
+      const walked = done && (run.plan[step].length < 2 || run.taken[step]?.steep === !!side);
       dots(ctx, middle, joins[step], x, forks[step], walked, done && !walked);
       dots(ctx, x, forks[step], middle, joins[step + 1], walked, done && !walked);
-    }
+    });
   }
   dots(ctx, middle, joins[runs.STEPS - 1], middle, MAP.boss + 40, false);
 
   forks.forEach((y, step) => {
     const done = step < run.step;
     const here = step === run.step;
-    [left, right].forEach((x, side) => {
-      const edge = side ? "#b03a3a" : "#3f7a3a";
+    const single = run.plan[step].length < 2;
+    columns(step).forEach((x, side) => {
+      const edge = single ? "#6a4a9c" : side ? "#b03a3a" : "#3f7a3a";
       const route: Route = here
         ? run.routes[side]
         : { foe: done ? run.taken[step]?.foe : 0, steep: !!side, reward: run.plan[step][side] };
-      const walked = done && run.taken[step]?.steep === !!side;
+      const walked = done && (single || run.taken[step]?.steep === !!side);
       const id = c.bind(() => {
         if (here) game.fight(app, side);
       });
@@ -506,7 +510,7 @@ function regionMap(ctx: Ctx, run: Run) {
 
   // You are at the foot of the fork you are about to choose.
   const foot = atBoss ? joins[runs.STEPS - 1] : joins[run.step];
-  c.image("climber", middle - 22, foot - 34, 44, 52).motion = "float";
+  c.image("climber", middle - (!atBoss && run.plan[run.step].length < 2 ? 78 : 22), foot - 34, 44, 52).motion = "float";
 
   c.box(28, 556, 426, 36, { fill: "#061524d9", radius: 12 });
   c.text(ahead(ctx, run), 28, 566, 426, 12, cream);

@@ -602,3 +602,12 @@ void test("magic tiles are not promised to the rack; only kept tiles are", () =>
     if (runs.startDuel(run).rack.some((t) => t.enchant)) held++;
   assert.ok(held > 0 && held < 20);
 });
+
+void test("each region has two forks around a fixed stop with magic", () => {
+  const run = runs.newRun({ seed: 9, lang: "nl", difficulty: "medium" });
+  assert.deepEqual(run.plan.map((step) => step.length), [2, 1, 2]);
+  assert.deepEqual(run.plan[1], ["tiles"]);
+  assert.equal(run.routes.length, 2);
+  runs.advance(run);
+  assert.deepEqual(run.routes.map((r) => [r.reward, r.steep]), [["tiles", false]]);
+});

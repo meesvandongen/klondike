@@ -151,7 +151,7 @@ export function restore(data: unknown): Saved {
   if (run && !(run as Partial<Run>).plan) {
     const now = run.routes.map((route) => route.reward);
     runs.planRegion(run);
-    if (now.length > 1) run.plan[run.step] = [now[0], now[1]];
+    if (now.length > 1) run.plan[run.step] = now;
     for (let step = 0; step < run.step; step++)
       run.taken.push({ foe: step, steep: false, reward: run.plan[step][0] });
   }

@@ -27,7 +27,7 @@ opponents; your word score is the damage you deal, and theirs costs warmth.
   two opponents show their health and attack.
 - **Pick one of three**: gentle paths give a charm (23, most of them small
   helps) or the workbench (remove, double or keep a letter); steep paths give a
-  strong charm or magic letter tiles. When cold you may take cocoa instead.
+  strong charm or a magic tile, on a letter you pick. When cold you may take cocoa instead.
 - **Hints**: three per region lay out your strongest word.
 - **Modes**: new climb, a daily climb (the same mountain for everyone) and a
   classic duel with a full bag.

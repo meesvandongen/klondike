@@ -12,6 +12,7 @@ import * as duels from "../src/lettertop/duel";
 import type { Duel } from "../src/lettertop/duel";
 import * as runs from "../src/lettertop/run";
 import type { Difficulty, Run } from "../src/lettertop/run";
+import type { Enchant } from "../src/lettertop/tiles";
 import { decode } from "../src/lettertop/words";
 import type { Rng } from "../src/lettertop/rng";
 
@@ -76,7 +77,7 @@ function takeReward(run: Run) {
     const best = gifts
       .flatMap((g) => (g.kind === "tile" ? [g] : []))
       .sort((a, b) => MAGIC.indexOf(a.enchant) - MAGIC.indexOf(b.enchant))[0];
-    return runs.takeGift(run, best);
+    return runs.takeGift(run, best, "E");
   }
   // At the workbench: throw out an awkward letter, else copy a good tile.
   const awkward = AWKWARD.split("").map((l) => run.bag.find((t) => t.letter === l && !t.enchant)).find(Boolean);
@@ -97,10 +98,27 @@ interface Climb {
   points: [number, number][];
 }
 
-function climb(difficulty: Difficulty, skill: Skill, seed: number, start?: string, policy: Policy = "sensible"): Climb {
+// One reward of a kind, handed over before the climb begins.
+function give(run: Run, gift: string, seed: number) {
+  const [kind, which] = gift.split(":");
+  if (kind === "tile") runs.takeGift(run, { kind: "tile", enchant: which as Enchant }, "E");
+  if (kind === "remove") runs.takeGift(run, { kind: "remove" }, run.bag.find((t) => t.letter === "Z" || t.letter === "J")!.id);
+  if (kind === "double") runs.takeGift(run, { kind: "double" }, run.bag.find((t) => t.letter === "?")!.id);
+  if (kind === "charm") {
+    const pool = charms.filter((c) => c.tier === Number(which));
+    runs.takeGift(run, { kind: "charm", id: pool[seed % pool.length].id });
+  }
+}
+
+function climb(difficulty: Difficulty, skill: Skill, seed: number, start?: string, policy: Policy = "sensible", gift?: string): Climb {
   const run = runs.newRun({ seed: seed * 7919, lang: "nl", difficulty });
   const rng = { seed: seed * 31 };
   if (start) runs.takeGift(run, { kind: "charm", id: start });
+  if (gift !== undefined) {
+    // Comparing rewards: less warmth, so that winning is far from certain.
+    run.warmth = run.maxWarmth = Math.round(run.maxWarmth * 0.75);
+    give(run, gift, seed);
+  }
   const out: Climb = { won: false, stage: 1, turns: 0, duels: 0, charms: 0, hit: [[0, 0], [0, 0], [0, 0]], points: [[0, 0], [0, 0], [0, 0]] };
   while (run.region < runs.REGIONS) {
     const duel = runs.startDuel(run, choose(run, policy));
@@ -167,12 +185,12 @@ function charmValues(seeds: number[]) {
 
 // ── Reports ─────────────────────────────────────────────────────────────────
 
-type Job = { kind: "climb"; difficulty: Difficulty; player: string; seeds: number[]; start?: string; policy?: Policy } | { kind: "charms"; seeds: number[] };
+type Job = { kind: "climb"; difficulty: Difficulty; player: string; seeds: number[]; start?: string; policy?: Policy; gift?: string } | { kind: "charms"; seeds: number[] };
 
 const work = (job: Job) =>
   job.kind === "charms"
     ? charmValues(job.seeds)
-    : job.seeds.map((seed) => climb(job.difficulty, players[job.player], seed, job.start, job.policy));
+    : job.seeds.map((seed) => climb(job.difficulty, players[job.player], seed, job.start, job.policy, job.gift));
 
 // Jobs run side by side, one process per core.
 async function inParallel(jobs: Job[]): Promise<any[]> {
@@ -238,6 +256,21 @@ async function main() {
     cells.forEach(({ player, policy }, i) => {
       const all: Climb[] = results.slice(i * 4, i * 4 + 4).flat();
       console.log(`  ${player.padEnd(7)} ${policy.padEnd(9)} wins ${((all.filter((c) => c.won).length / all.length) * 100).toFixed(0).padStart(3)}%`);
+    });
+    return;
+  }
+
+  if (mode === "rewards") {
+    const gifts = ["none", "charm:1", "charm:2", "charm:3", "tile:echo", "tile:flame", "tile:sharp", "tile:heart", "tile:frost", "remove", "double"];
+    const results = await inParallel(
+      gifts.flatMap((gift) =>
+        range(0, 4).map((i) => ({ kind: "climb" as const, difficulty: "medium" as const, player: "casual", seeds: range(1 + i * 150, 150), gift })),
+      ),
+    );
+    console.log("What one reward does for a casual player on Normal (with a quarter less warmth):");
+    gifts.forEach((gift, i) => {
+      const all: Climb[] = results.slice(i * 4, i * 4 + 4).flat();
+      console.log(`  ${gift.padEnd(11)} wins ${((all.filter((c) => c.won).length / all.length) * 100).toFixed(0).padStart(3)}%`);
     });
     return;
   }

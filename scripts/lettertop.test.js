@@ -39,7 +39,9 @@ const press = (a, label) => {
 /** Take the first card, picking a tile if it is the workbench's. */
 function takeFirst(a) {
   game.takeReward(a, 0);
-  if (a.screen === "bag") game.pickTile(a, a.saved.run.bag[0].id);
+  if (a.screen !== "bag") return;
+  game.pickTile(a, a.saved.run.bag[0].id);
+  game.pickLetter(a, "E");
 }
 
 void test("both dictionaries know inflections and reject nonsense", () => {
@@ -187,7 +189,9 @@ void test("the workbench and magic tiles change your bag for the climb", () => {
   assert.equal(run.bag.length, size - 1);
   assert.equal(runs.takeGift(run, { kind: "double" }, run.bag[0].id), true);
   assert.equal(new Set(run.bag.map((t) => t.id)).size, size);
-  runs.takeGift(run, { kind: "tile", letter: "E", enchant: "flame" });
+  assert.equal(runs.takeGift(run, { kind: "tile", enchant: "flame" }), false);
+  assert.equal(runs.takeGift(run, { kind: "tile", enchant: "flame" }, "Q"), true);
+  assert.ok(run.bag.filter((t) => t.enchant === "flame").every((t) => t.letter === "Q"));
   assert.equal(run.bag.filter((t) => t.enchant === "flame").length, runs.SPECIALS);
   // Kept tiles are on the rack at the start of every duel.
   const kept = run.bag.find((t) => t.letter === "J");

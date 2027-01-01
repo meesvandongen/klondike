@@ -4,7 +4,7 @@
 import { charms, enchantIds } from "./content";
 import { newDuel, type Duel, type Loadout } from "./duel";
 import { starterBag, type Enchant, type Tile } from "./tiles";
-import { hash, int, next, sample, type Rng } from "./rng";
+import { hash, next, sample, type Rng } from "./rng";
 import type { Lang } from "./words";
 
 export type Difficulty = "easy" | "medium" | "hard";
@@ -50,7 +50,7 @@ export type Work = "remove" | "double" | "keep";
 
 export type Gift =
   | { kind: "charm"; id: string }
-  | { kind: "tile"; letter: string; enchant: Enchant }
+  | { kind: "tile"; enchant: Enchant }
   | { kind: Work }
   | { kind: "cocoa" };
 
@@ -189,16 +189,9 @@ export function offerCharms(run: Run, count: number, odds: number[] = ODDS.way):
 }
 
 export const SPECIALS = 2;
-// Letters a special tile may carry: ones that are easy to use.
-const SPECIAL = "EEEAAIINNOORRSSTTDLKGM";
 
-function offerTiles(run: Run): Gift[] {
-  return sample(run.rng, enchantIds, 3).map((enchant) => ({
-    kind: "tile",
-    enchant,
-    letter: SPECIAL[int(run.rng, SPECIAL.length)],
-  }));
-}
+// You choose the letter once you have chosen the magic.
+const offerTiles = (run: Run): Gift[] => sample(run.rng, enchantIds, 3).map((enchant) => ({ kind: "tile", enchant }));
 
 /** Three cards of the path's kind, and cocoa besides when you are cold. */
 export function winDuel(run: Run): Reward {
@@ -232,8 +225,8 @@ export function canWork(run: Run, work: Work, tile: Tile) {
   return true;
 }
 
-/** Take a reward. The workshop's needs to know which tile. */
-export function takeGift(run: Run, gift: Gift, tileId?: number) {
+/** Take a reward. The workshop needs a tile, magic tiles need a letter. */
+export function takeGift(run: Run, gift: Gift, choice?: number | string) {
   if (gift.kind === "cocoa") {
     run.warmth = Math.min(run.maxWarmth, run.warmth + cocoaAmount(run));
   } else if (gift.kind === "charm") {
@@ -241,11 +234,12 @@ export function takeGift(run: Run, gift: Gift, tileId?: number) {
     run.charms.push(gift.id);
     if (gift.id === "compass") run.hints++;
   } else if (gift.kind === "tile") {
+    if (typeof choice !== "string" || !/^[A-Z]$/.test(choice)) return false;
     // Two of them, or one would hardly ever be drawn.
     for (let i = 0; i < SPECIALS; i++)
-      run.bag.push({ id: nextId(run.bag), letter: gift.letter, enchant: gift.enchant });
+      run.bag.push({ id: nextId(run.bag), letter: choice, enchant: gift.enchant });
   } else {
-    const tile = run.bag.find((t) => t.id === tileId);
+    const tile = run.bag.find((t) => t.id === choice);
     if (!tile || !canWork(run, gift.kind, tile)) return false;
     if (gift.kind === "remove") run.bag = run.bag.filter((t) => t !== tile);
     else if (gift.kind === "double") run.bag.push({ ...tile, keep: false, id: nextId(run.bag) });

@@ -699,7 +699,7 @@ export function takeReward(app: App, index: number) {
   const run = saved.run!;
   const gift = saved.reward?.gifts[index];
   if (!gift) return;
-  if (gift.kind === "remove" || gift.kind === "double" || gift.kind === "keep") {
+  if (gift.kind === "remove" || gift.kind === "double" || gift.kind === "keep" || gift.kind === "tile") {
     app.picking = index;
     app.sounds.push("tap");
     go(app, "bag");
@@ -715,6 +715,16 @@ export function pickTile(app: App, id: number) {
   const gift = app.picking === null ? undefined : saved.reward?.gifts[app.picking];
   if (!gift || !saved.run || !runs.takeGift(saved.run, gift, id)) return;
   app.picking = null;
+  finishReward(app);
+}
+
+/** The letter a magic tile card turns into. */
+export function pickLetter(app: App, letter: string) {
+  const { saved } = app;
+  const gift = app.picking === null ? undefined : saved.reward?.gifts[app.picking];
+  if (gift?.kind !== "tile" || !saved.run || !runs.takeGift(saved.run, gift, letter)) return;
+  app.picking = null;
+  app.sounds.push("coin");
   finishReward(app);
 }
 

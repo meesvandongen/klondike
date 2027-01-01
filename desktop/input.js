@@ -9,6 +9,11 @@ export function tablePoint(event, scale, offset) {
   }
 }
 
+// Only the left mouse button plays. Touch events carry no button.
+export function primaryButton(event) {
+  return !(event.button ?? event.detail?.button);
+}
+
 // A Mac press may produce mouse, touch and tap notifications. Track a single
 // gesture across the table and let the first release consume it.
 export function createInput() {

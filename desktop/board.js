@@ -204,10 +204,14 @@ export function buildBoard(model) {
     else if (kind) sprite("glow" + kind, 86, 116);
     sprite(c ? (c.faceUp ? c.rank + c.suit : "back") : empty, 80, 110, id);
     face = layers[layers.length - 1];
-    if (c?.faceUp) face.card = { id: c.id, rank: c.rank, suit: c.suit, faceUp: true };
+    if (c?.faceUp) {
+      face.card = { id: c.id, rank: c.rank, suit: c.suit, faceUp: true };
+      face.at = { x, y };
+    }
     if (kind) sprite("tint" + kind, 80, 110);
     return id;
   }
+  const foundationX = (i) => (game === "klondike" ? 410 : 458) + i * 96;
   function pile(x, y, c, empty, pile, index, cardIndex) {
     const ref = { pile, index, cardIndex };
     const active =
@@ -262,13 +266,16 @@ export function buildBoard(model) {
     }
     s.cells?.forEach((c, i) => pile(x + i * 96, top, c, "free", "cell", i, 0));
     // Foundations accept any ace, so the remaining suit marks follow the deal.
+    // A card still in flight has not landed on its pile yet.
     if (s.foundations) {
+      const flying = new Set(model.flights?.map((f) => f.card.id));
+      const landed = s.foundations.map((p) => p.filter((c) => !flying.has(c.id)));
       const available = ["S", "H", "C", "D"].filter(
-        (suit) => !s.foundations.some((p) => p[0]?.suit === suit),
+        (suit) => !landed.some((p) => p[0]?.suit === suit),
       );
-      s.foundations.forEach((p, i) =>
+      landed.forEach((p, i) =>
         pile(
-          (game === "klondike" ? 410 : 458) + i * 96,
+          foundationX(i),
           top,
           p[p.length - 1],
           p.length ? "slot" : "slot" + available.shift(),
@@ -319,6 +326,18 @@ export function buildBoard(model) {
     layer.run = cards
       .filter((c) => c.ref.pile === pile && c.ref.index === index && c.ref.cardIndex >= cardIndex)
       .map((c) => c.id);
+  }
+  // Drawn last, over the table. Earlier flights go on top of later ones.
+  for (const { card: c, from, progress } of [...(model.flights || [])].reverse()) {
+    const i = s.foundations.findIndex((p) => p.some((other) => other.id === c.id));
+    if (i < 0 || progress >= 1) continue;
+    card(
+      from.x + (foundationX(i) - from.x) * progress,
+      from.y + (97 - from.y) * progress,
+      c,
+      "slot",
+      null,
+    );
   }
   if (game === "spider") text("Score " + s.score, 775, 654, 112, 12, gold);
   text(options.difficulty.toUpperCase(), 16, 654, 100, 11, gold);

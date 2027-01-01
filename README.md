@@ -1,49 +1,32 @@
 # Solitaire Suite
 
-Six classic card games — **Klondike**, **FreeCell**, **Spider** (1-suit), **TriPeaks**, **Pyramid** and **Hearts** — built with [Lynxtron](https://lynxjs.org/lynxtron/) on desktop and SolidJS on the web. The desktop games share an illustrated alpine deck and a twilight mountain table. The web edition retains its classic felt theme.
+Six classic card games — **Klondike**, **FreeCell**, **Spider** (1-suit), **TriPeaks**, **Pyramid** and **Hearts** — built with [Lynxtron](https://lynxjs.org/lynxtron/) on desktop, with the same interface running in the browser through Lynx for Web. All games share an illustrated alpine deck and a twilight mountain table.
 
-Each variant ships as its own executable (Klondike.exe / FreeCell.app / etc.) with its own icon and identifier, and the whole suite is also published as a single static web bundle.
+Each variant ships as its own executable (Klondike.exe / FreeCell.app / etc.) with its own icon and identifier, and the whole suite is also published as a single static website.
 
-## Web variants
+## Games
 
 | Variant   | Mechanic           | Notes                                                   |
 |-----------|--------------------|---------------------------------------------------------|
-| Klondike  | Drag, click-to-act | Guaranteed-winnable deals via built-in solver           |
-| FreeCell  | Drag, click-to-act | 4 free cells, near-100% solvable random deals           |
-| Spider    | Drag, click-to-act | 1-suit (8 sequences of Spades), stock deals 10 at once  |
-| TriPeaks  | Click only         | Chain consecutive ranks (A↔K wraps) for bonus points    |
-| Pyramid   | Click only         | Pair cards summing to 13; 3 stock recycles              |
+| Klondike  | Drag, click-to-act | Winnable-deal search on Easy and Medium                 |
+| FreeCell  | Drag, click-to-act | 4, 2 or 1 free cells                                    |
+| Spider    | Drag, click-to-act | 1, 2 or 4 suits                                         |
+| TriPeaks  | Click only         | Chain consecutive ranks                                 |
+| Pyramid   | Click only         | Pair cards summing to 13                                |
 | Hearts    | Click only         | Trick-taking against 3 AI opponents; avoid hearts + Q♠  |
 
-## Shared base
+## Layout
 
-The web frontend lives under `src/`. A `src/shared/` directory provides the reusable infrastructure used by every variant:
-
-- `deck.ts`        — suits, ranks, glyphs, deck builder
-- `Card.tsx`       — Solid card component + SVG face-card art
-- `drag.ts`        — pointer-capture-based drag/drop manager (used by drag-based games)
-- `Modal.tsx`      — Vista-style dialog
-- `menu.ts`        — web menu action dispatch
-- `hotkeys.ts`     — `F2`, `Ctrl/Cmd+Z`, `H`, `Ctrl/Cmd+A` mapping + Escape/Enter modal handling
-- `stats.ts`       — per-game localStorage stats
-- `Status.tsx`     — status-bar (score / time / moves)
-- `Overlay.tsx`    — "dealing…" overlay
-- `styles.css`     — shared Vista board / card / modal / status styling
-- `utils.ts`       — `formatTime`, `cssVarPx`, `shuffle`, `clone`
-
-Each variant directory (`src/<game>/`) contains only the game-specific bits:
-
-- `game.ts`  — rules engine (state, moves, win, undo, hint, auto-complete)
-- `solver.ts` — *Klondike only*, used for winnable-deal verification
-- `ai.ts` — *Hearts only*, passing + play heuristics for the bots
-- `main.tsx` — wires rendering, drag/click, dialogs and menu to the engine
-- `index.html`, `styles.css` — board layout overrides
+- `src/<game>/game.ts` — rules engine (state, moves, win, undo, hint, auto-play).
+  Klondike adds `solver.ts` and Hearts adds `ai.ts`.
+- `src/shared/` — card types, deck, shuffle and hover highlight rules.
+- `desktop/` — the ReactLynx interface and the Lynxtron host.
+- `web/` — the browser host page for that same interface.
 
 ## Native desktop
 
 The Lynxtron main process opens a LynxWindow with a ReactLynx bundle. The desktop
-renderer uses Lynx views and text directly. Each game shares its TypeScript
-rules with the web client. No browser, web server or WebView is needed.
+renderer uses Lynx views and text directly. No browser, web server or WebView is needed.
 
 On Linux, Lynxtron only runs windowless. The Lynx bundle sends board updates
 to a native Tk window and processes its input. Install Python 3, Pillow with ImageTk, and Tk
@@ -80,16 +63,19 @@ Ctrl+0 adjust or reset card size. Use Command on macOS. Escape closes the
 menu without saving. Run `pnpm run test:controls` to check the desktop rules
 and drop targets.
 
-Run `pnpm run dev` for the web client.
-
-## Building the web bundle
+## In the browser
 
 ```bash
 pnpm run build
+pnpm run preview
 ```
 
-Writes a static site to `dist/` — open `dist/index.html` for the
-landing page, or any `dist/<game>/index.html` directly.
+`build` compiles the desktop interface for [Lynx for Web](https://lynxjs.org/)
+and writes a static site to `dist/`. It has to be served over HTTP; opening the
+files directly does not work. `preview` serves it with wrangler. Settings and
+records are kept in the browser's local storage. There is no application menu in
+the browser; use the on-screen **Menu** and the keyboard shortcuts, some of which
+the browser may keep for itself.
 
 ### Deploying to Cloudflare
 
@@ -130,7 +116,7 @@ node scripts/alpine.cjs
 python3 scripts/make_icons.py
 ```
 
-The two desktop hosts share the layout in `desktop/board.js`. Coordinates use
+All hosts share the layout in `desktop/board.js`. Coordinates use
 a 900 × 700 design grid. The game scales uniformly to keep cards proportional.
 
 ## Automatic desktop updates

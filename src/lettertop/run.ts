@@ -134,7 +134,7 @@ export const themeOf = (run: Run) => Math.min(run.region, REGIONS);
 const HIGHER = { health: 0.15, power: 0.07 };
 
 /** Extra health by region, making up for what your rewards add by then. */
-const STURDY = [1, 1.1, 1.22];
+const STURDY = [1, 1.1, 1.17];
 /** How much more a foe on a steep path can take, and hits. */
 const STEEP = { health: 1.2, power: 1.1 };
 

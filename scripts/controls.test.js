@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildBoard } from "../desktop/board";
-import { createInput, tablePoint } from "../desktop/input";
+import { createInput, primaryButton, tablePoint } from "../desktop/input";
 import {
   profile,
   levels,
@@ -244,4 +244,13 @@ void test("a card in flight leaves its foundation until it lands", () => {
   assert.equal(flightProgress(0, 2, 0), 0);
   assert.equal(flightProgress(1, 2, flightTime(2)), 1);
   assert.ok(flightTime(52) < 2000);
+});
+
+void test("only the left mouse button and touch can play", () => {
+  assert.ok(primaryButton({ button: 0 }));
+  assert.ok(primaryButton({ touches: [] }));
+  for (const button of [1, 2, 3, 4]) {
+    assert.equal(primaryButton({ button }), false);
+    assert.equal(primaryButton({ detail: { button } }), false);
+  }
 });

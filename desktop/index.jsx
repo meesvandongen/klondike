@@ -18,7 +18,7 @@ import {
   flightProgress,
   flightTime,
 } from "./controls";
-import { createInput, tablePoint } from "./input";
+import { createInput, primaryButton, tablePoint } from "./input";
 import art from "./output/art.json";
 
 const rules = { klondike, freecell, spider, pyramid, tripeaks, hearts }[game];
@@ -383,7 +383,7 @@ function Game({ initial }) {
   }
   function start(layer, event) {
     unhover();
-    if (event.detail?.button === 2 || event.button === 2) return;
+    if (!primaryButton(event)) return;
     input.start(layer, point(event));
   }
   function move(event) {
@@ -401,6 +401,8 @@ function Game({ initial }) {
     return null;
   }
   function release(event) {
+    // Letting go of another button must not end a drag.
+    if (!primaryButton(event)) return;
     const result = input.release(point(event), Date.now());
     paint(null);
     if (!result) return;

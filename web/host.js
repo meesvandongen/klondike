@@ -18,6 +18,9 @@ view.onNativeModulesCall = (name, data) => {
   }
 };
 view.url = new URL("main.web.bundle", location.href).href;
+// The cards are images. Left alone, the browser starts its own image drag on
+// them and stops sending the mouse events the game drags with.
+view.addEventListener("dragstart", (event) => event.preventDefault());
 document.body.append(view);
 
 const plain = { F1: "help", F2: "new", h: "hint", Escape: "close", Enter: "save" };

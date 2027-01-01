@@ -60,6 +60,20 @@ type Policy = "sensible" | "gentle" | "steep";
 const choose = (run: Run, policy: Policy) =>
   run.routes.length < 2 || policy === "gentle" ? 0 : policy === "steep" ? 1 : run.warmth > run.maxWarmth * 0.6 ? 1 : 0;
 
+// The letter you carry most of is the easiest to use.
+const likeliest = (run: Run, letters: string[]) => {
+  const held = (l: string) => run.bag.filter((t) => t.letter === l).length;
+  return [...letters].sort((a, b) => held(b) - held(a))[0];
+};
+
+// Up to three awkward letters go.
+function clearOut(run: Run) {
+  for (let i = 0; i < runs.REMOVALS; i++) {
+    const awkward = AWKWARD.split("").map((l) => run.bag.find((t) => t.letter === l && !t.enchant)).find(Boolean);
+    if (!awkward || !runs.takeGift(run, { kind: "remove" }, awkward.id)) return;
+  }
+}
+
 // Take the best card on offer, or warm up when cold.
 const MAGIC = ["echo", "flame", "heart", "sharp", "frost"];
 const AWKWARD = "QXYJCVZW";
@@ -77,11 +91,11 @@ function takeReward(run: Run) {
     const best = gifts
       .flatMap((g) => (g.kind === "tile" ? [g] : []))
       .sort((a, b) => MAGIC.indexOf(a.enchant) - MAGIC.indexOf(b.enchant))[0];
-    return runs.takeGift(run, best, "E");
+    return runs.takeGift(run, best, likeliest(run, best.letters));
   }
   // At the workbench: throw out an awkward letter, else copy a good tile.
   const awkward = AWKWARD.split("").map((l) => run.bag.find((t) => t.letter === l && !t.enchant)).find(Boolean);
-  if (awkward && runs.takeGift(run, { kind: "remove" }, awkward.id)) return;
+  if (awkward) return clearOut(run);
   const good = run.bag.find((t) => t.enchant) ?? run.bag.find((t) => t.letter === "?") ?? run.bag.find((t) => t.letter === "E")!;
   return runs.takeGift(run, { kind: "double" }, good.id);
 }
@@ -101,8 +115,8 @@ interface Climb {
 // One reward of a kind, handed over before the climb begins.
 function give(run: Run, gift: string, seed: number) {
   const [kind, which] = gift.split(":");
-  if (kind === "tile") runs.takeGift(run, { kind: "tile", enchant: which as Enchant }, "E");
-  if (kind === "remove") runs.takeGift(run, { kind: "remove" }, run.bag.find((t) => t.letter === "Z" || t.letter === "J")!.id);
+  if (kind === "tile") runs.takeGift(run, { kind: "tile", enchant: which as Enchant, letters: ["E"] }, "E");
+  if (kind === "remove") clearOut(run);
   if (kind === "double") runs.takeGift(run, { kind: "double" }, run.bag.find((t) => t.letter === "?")!.id);
   if (kind === "charm") {
     const pool = charms.filter((c) => c.tier === Number(which));

@@ -169,11 +169,11 @@ export function preview(
       bonuses.push({ source: c.id, text: "×" + factor });
     }
   }
-  for (const p of placements)
-    if (p.tile.enchant === "echo") {
-      total *= 2;
-      bonuses.push({ source: "echo", text: "×2" });
-    }
+  // Two echo tiles in one word still only double it.
+  if (placements.some((p) => p.tile.enchant === "echo")) {
+    total *= 2;
+    bonuses.push({ source: "echo", text: "×2" });
+  }
   const blocked = boss === "short" && analysis.words[0].word.length < 3;
   return { ...analysis, total: blocked ? 0 : Math.round(total), bonuses, blocked };
 }

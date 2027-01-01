@@ -321,10 +321,10 @@ function collectionScreen(ctx: Ctx) {
   c.text(t("Verzameling", "Collection") + "  " + found.length + "/" + charms.length, 150, 20, 600, 24, gold);
   charms.forEach((item, i) => {
     const x = 24 + (i % 3) * 290;
-    const y = 62 + Math.floor(i / 3) * 74;
+    const y = 60 + Math.floor(i / 3) * 70;
     const known = found.includes(item.id);
     const id = c.bind(() => {});
-    c.panel(x, y, 272, 68, item.tier === 3 && known ? "gold" : "wood", id);
+    c.panel(x, y, 272, 64, item.tier === 3 && known ? "gold" : "wood", id);
     c.image(known ? "charm_" + item.id : "charm_unknown", x + 10, y + 11, 46, 46, id);
     c.text(known ? s(item.name) : "???", x + 63, y + 9, 200, 13, known ? cream : muted, id, "left");
     c.paragraph(known ? s(item.text) : t("Vind dit amulet op de berg.", "Find this charm on the mountain."), x + 63, y + 30, 206, 10, muted, id, "left");
@@ -839,12 +839,12 @@ function giftLooks(ctx: Ctx, run: Run, gift: Gift) {
   }
   if (gift.kind === "tile") {
     const magic = enchants[gift.enchant];
-    return { kind: t("Magische stenen", "Magic tiles"), name: s(magic.name), about: s(magic.text) + ". " + t("Kies zelf de letter.", "Pick the letter."), art: "tile_" + gift.enchant };
+    return { kind: t("Magische stenen", "Magic tiles"), name: s(magic.name), about: s(magic.text) + ". " + t("Voor een steen die je al hebt.", "For a tile you already have."), art: "tile_" + gift.enchant };
   }
   if (gift.kind === "cocoa")
     return { kind: t("Uitrusten", "Rest"), name: t("Warme Chocolademelk", "Hot Cocoa"), about: t("Herstel " + runs.cocoaAmount(run) + " warmte.", "Restore " + runs.cocoaAmount(run) + " warmth."), art: "supply_cocoa" };
   const work = {
-    remove: { name: t("Wegdoen", "Remove"), about: t("Haal een lastige steen uit je tas.", "Take an awkward tile out of your bag."), art: "work_remove" },
+    remove: { name: t("Wegdoen", "Remove"), about: t("Haal tot 3 lastige stenen uit je tas.", "Take up to 3 awkward tiles out of your bag."), art: "work_remove" },
     double: { name: t("Verdubbelen", "Double"), about: t("Stop een kopie van een steen in je tas.", "Add a copy of one tile to your bag."), art: "work_double" },
     keep: { name: t("Vasthouden", "Keep"), about: t("Een steen naar keuze ligt elk duel al in je rek.", "A tile of your choice starts on your rack every duel."), art: "work_keep" },
   }[gift.kind];
@@ -864,24 +864,25 @@ function giftCard(ctx: Ctx, gift: Gift, x: number, y: number, fn: () => void) {
   c.claim(start, id);
 }
 
-/** Choose which letter gets the magic, knowing how many you already have. */
-function alphabet(ctx: Ctx, enchant: Enchant) {
+/** Choose which of the drawn letters gets the magic. */
+function alphabet(ctx: Ctx, enchant: Enchant, letters: string[]) {
   const { app, c, s, t } = ctx;
   const run = app.saved.run!;
   const magic = enchants[enchant];
-  c.text(t("Kies een letter", "Pick a letter"), 150, 20, 600, 26, gold);
+  c.text(t("Welke steen betover je?", "Which tile to enchant?"), 150, 20, 600, 26, gold);
   c.text(s(magic.name) + ": " + s(magic.text), 150, 60, 600, 15, cream);
-  c.panel(90, 110, 720, 420);
-  "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").forEach((letter, i) => {
-    const x = 114 + (i % 9) * 76;
-    const y = 136 + Math.floor(i / 9) * 128;
+  const step = 128;
+  const left = 450 - (letters.length * step) / 2;
+  c.panel(left - 20, 220, letters.length * step + 40, 190);
+  letters.forEach((letter, i) => {
+    const x = left + i * step + 22;
     const id = c.bind(() => game.pickLetter(app, letter));
-    tile(ctx, { id: -1, letter, enchant }, x, y, 60, id);
-    const have = run.bag.filter((tile) => tile.letter === letter).length;
-    c.text(have + t("× in tas", "× in bag"), x - 6, y + 74, 72, 11, muted, id);
+    tile(ctx, { id: -1, letter, enchant }, x, 252, 84, id);
+    const have = run.bag.filter((item) => item.letter === letter).length;
+    c.text(have + t("× in je tas", "× in your bag"), x - 20, 360, 124, 13, muted, id);
     c.hover(id, { lift: 6, halo: true });
   });
-  c.text(t("Je krijgt 2 van deze stenen in je tas.", "Two of these tiles go into your bag."), 150, 548, 600, 14, muted);
+  c.text(t("Eén van deze stenen in je tas krijgt de magie.", "One of these tiles in your bag gets the magic."), 150, 440, 600, 14, cream);
 }
 
 /** Every tile you carry; the workshop asks for one here. */
@@ -890,11 +891,13 @@ function bagScreen(ctx: Ctx) {
   const run = app.saved.run!;
   const gift = app.picking === null ? null : app.saved.reward?.gifts[app.picking];
   const work = gift && (gift.kind === "remove" || gift.kind === "double" || gift.kind === "keep") ? gift.kind : null;
-  c.button("←  " + t("Terug", "Back"), 16, 14, 110, () => game.closeBag(app));
-  if (gift?.kind === "tile") return alphabet(ctx, gift.enchant);
+  const removed = app.saved.reward?.removed ?? 0;
+  if (work === "remove" && removed) c.button(t("Klaar", "Done"), 16, 14, 110, () => game.doneWorking(app), "primary");
+  else c.button("←  " + t("Terug", "Back"), 16, 14, 110, () => game.closeBag(app));
+  if (gift?.kind === "tile") return alphabet(ctx, gift.enchant, gift.letters);
   const title =
     work === "remove"
-      ? t("Welke steen gooi je weg?", "Which tile goes?")
+      ? t("Welke steen gooi je weg?", "Which tile goes?") + "  " + (removed + 1) + "/" + runs.REMOVALS
       : work === "double"
         ? t("Welke steen wil je dubbel?", "Which tile to double?")
         : work === "keep"

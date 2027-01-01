@@ -40,8 +40,10 @@ const press = (a, label) => {
 function takeFirst(a) {
   game.takeReward(a, 0);
   if (a.screen !== "bag") return;
+  const gift = a.saved.reward.gifts[a.picking];
+  if (gift.kind === "tile") return game.pickLetter(a, gift.letters[0]);
   game.pickTile(a, a.saved.run.bag[0].id);
-  game.pickLetter(a, "E");
+  game.doneWorking(a);
 }
 
 void test("both dictionaries know inflections and reject nonsense", () => {
@@ -189,10 +191,16 @@ void test("the workbench and magic tiles change your bag for the climb", () => {
   assert.equal(run.bag.length, size - 1);
   assert.equal(runs.takeGift(run, { kind: "double" }, run.bag[0].id), true);
   assert.equal(new Set(run.bag.map((t) => t.id)).size, size);
-  assert.equal(runs.takeGift(run, { kind: "tile", enchant: "flame" }), false);
-  assert.equal(runs.takeGift(run, { kind: "tile", enchant: "flame" }, "Q"), true);
-  assert.ok(run.bag.filter((t) => t.enchant === "flame").every((t) => t.letter === "Q"));
-  assert.equal(run.bag.filter((t) => t.enchant === "flame").length, runs.SPECIALS);
+  // Magic goes onto one tile you have, from the few letters drawn for it.
+  const letters = runs.offerLetters(run);
+  assert.equal(new Set(letters).size, 5);
+  const flame = { kind: "tile", enchant: "flame", letters };
+  const before = run.bag.length;
+  assert.equal(runs.takeGift(run, flame), false);
+  assert.equal(runs.takeGift(run, flame, "?"), false);
+  assert.equal(runs.takeGift(run, flame, letters[0]), true);
+  assert.equal(run.bag.length, before);
+  assert.deepEqual(run.bag.filter((t) => t.enchant).map((t) => t.letter), [letters[0]]);
   // Kept tiles are on the rack at the start of every duel.
   const kept = run.bag.find((t) => t.letter === "J");
   assert.equal(runs.takeGift(run, { kind: "keep" }, kept.id), true);
@@ -503,4 +511,22 @@ void test("every picture on every screen has a file", () => {
     check();
   }
   assert.deepEqual([...missing], []);
+});
+
+void test("the workbench throws out up to three tiles", () => {
+  const a = game.newApp(game.restore(null), () => dict, 4);
+  game.begin(a, "climb", true);
+  game.enterRegion(a);
+  a.saved.reward = { gifts: [{ kind: "remove" }, { kind: "double" }, { kind: "keep" }] };
+  a.screen = "reward";
+  const size = a.saved.run.bag.length;
+  game.takeReward(a, 0);
+  game.pickTile(a, a.saved.run.bag[0].id);
+  // Once begun, only the workbench is left.
+  assert.deepEqual(a.saved.reward.gifts, [{ kind: "remove" }]);
+  assert.equal(a.screen, "bag");
+  game.pickTile(a, a.saved.run.bag[0].id);
+  game.pickTile(a, a.saved.run.bag[0].id);
+  assert.equal(a.saved.run.bag.length, size - 3);
+  assert.equal(a.saved.reward, null);
 });

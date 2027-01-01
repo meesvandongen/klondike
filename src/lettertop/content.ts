@@ -44,6 +44,7 @@ export const charms: Charm[] = [
   { id: "thermos", tier: 1, name: ["Thermoskan", "Thermos"], text: ["Na elk gewonnen duel: +5 warmte", "After each duel won: +5 warmth"] },
   { id: "rope", tier: 1, name: ["Reservetouw", "Spare Rope"], text: ["2 keer extra stenen ruilen per duel", "2 extra tile swaps per duel"] },
   { id: "compass", tier: 1, name: ["Kompas", "Compass"], text: ["1 extra hint per regio", "1 extra hint per region"] },
+  { id: "scarf", tier: 1, name: ["Warme Sjaal", "Warm Scarf"], text: ["+15 maximale warmte", "+15 maximum warmth"] },
   // Stronger, and choosier.
   { id: "breath", tier: 2, name: ["Lange Adem", "Long Breath"], text: ["Woorden van 5+ letters: +10", "Words of 5+ letters: +10"], add: (c) => (main(c).length >= 5 ? 10 : 0) },
   { id: "jab", tier: 2, name: ["Korte Metten", "Short Work"], text: ["Woorden van 2-3 letters: +5", "Words of 2-3 letters: +5"], add: (c) => (main(c).length <= 3 ? 5 : 0) },
@@ -53,6 +54,7 @@ export const charms: Charm[] = [
   { id: "cross", tier: 2, name: ["Kruispunt", "Crossroads"], text: ["+6 per kruiswoord", "+6 per cross word"], add: (c) => 6 * (c.words.length - 1) },
   { id: "avalanche", tier: 2, name: ["Lawine", "Avalanche"], text: ["4 of meer stenen leggen: +10", "Place 4 or more tiles: +10"], add: (c) => (c.placed.length >= 4 ? 10 : 0) },
   { id: "crampons", tier: 2, name: ["Stijgijzers", "Crampons"], text: ["Eerste woord van elk duel: x2", "First word of each duel: x2"], times: (c) => (c.turn === 0 ? 2 : 1) },
+  { id: "coat", tier: 2, name: ["Donsjas", "Down Coat"], text: ["+30 maximale warmte", "+30 maximum warmth"] },
   { id: "summit", tier: 3, name: ["Toppenroem", "Summit Glory"], text: ["Woorden van 5+ letters: x2", "Words of 5+ letters: x2"], times: (c) => (main(c).length >= 5 ? 2 : 1) },
   // These change the rules instead of a word's score.
   { id: "pack", tier: 3, name: ["Grote Rugzak", "Big Backpack"], text: ["Je rek heeft 8 stenen", "Your rack holds 8 tiles"] },

@@ -4,7 +4,7 @@
 import { charms, enchantIds } from "./content";
 import { newDuel, type Duel, type Loadout } from "./duel";
 import { starterBag, type Enchant, type Tile } from "./tiles";
-import { hash, next, sample, type Rng } from "./rng";
+import { hash, next, sample, shuffle, type Rng } from "./rng";
 import type { Lang } from "./words";
 
 export type Difficulty = "easy" | "medium" | "hard";
@@ -50,12 +50,14 @@ export type Work = "remove" | "double" | "keep";
 
 export type Gift =
   | { kind: "charm"; id: string }
-  | { kind: "tile"; enchant: Enchant }
+  | { kind: "tile"; enchant: Enchant; letters: string[] }
   | { kind: Work }
   | { kind: "cocoa" };
 
 export interface Reward {
   gifts: Gift[];
+  /** Tiles thrown out at the workbench so far. */
+  removed?: number;
 }
 
 const BOSS = 4;
@@ -170,6 +172,8 @@ export const cocoaAmount = (run: Run) =>
 
 /** How often each tier turns up, on the way and from a boss. */
 const ODDS = { way: [0, 6, 3, 1], boss: [0, 0, 3, 2] };
+/** What clothes add to your warmth. */
+const WARMER: Record<string, number> = { scarf: 15, coat: 30 };
 /** Warmth a Thermos pours after each duel. */
 const THERMOS = 5;
 
@@ -188,10 +192,17 @@ export function offerCharms(run: Run, count: number, odds: number[] = ODDS.way):
   return picked;
 }
 
-export const SPECIALS = 2;
+/** How many letters each kind of magic lets you choose from. */
+const LETTERS = 5;
 
-// You choose the letter once you have chosen the magic.
-const offerTiles = (run: Run): Gift[] => sample(run.rng, enchantIds, 3).map((enchant) => ({ kind: "tile", enchant }));
+/** Letters of your plain tiles, the ones you carry most coming up most often. */
+export function offerLetters(run: Run): string[] {
+  const plain = run.bag.filter((t) => !t.enchant && t.letter !== "?").map((t) => t.letter);
+  return [...new Set(shuffle(run.rng, plain))].slice(0, LETTERS).sort();
+}
+
+const offerTiles = (run: Run): Gift[] =>
+  sample(run.rng, enchantIds, 3).map((enchant) => ({ kind: "tile", enchant, letters: offerLetters(run) }));
 
 /** Three cards of the path's kind, and cocoa besides when you are cold. */
 export function winDuel(run: Run): Reward {
@@ -213,6 +224,7 @@ export function winDuel(run: Run): Reward {
 }
 
 /** The fewest tiles a bag may be cut down to, and the most you may keep. */
+export const REMOVALS = 3;
 export const SMALLEST_BAG = 30;
 export const MOST_KEPT = 3;
 
@@ -233,11 +245,17 @@ export function takeGift(run: Run, gift: Gift, choice?: number | string) {
     if (run.charms.includes(gift.id)) return true;
     run.charms.push(gift.id);
     if (gift.id === "compass") run.hints++;
+    // Warmer clothes: more room, and warm straight away.
+    const extra = WARMER[gift.id] ?? 0;
+    run.maxWarmth += extra;
+    run.warmth += extra;
   } else if (gift.kind === "tile") {
-    if (typeof choice !== "string" || !/^[A-Z]$/.test(choice)) return false;
-    // Two of them, or one would hardly ever be drawn.
-    for (let i = 0; i < SPECIALS; i++)
-      run.bag.push({ id: nextId(run.bag), letter: choice, enchant: gift.enchant });
+    if (typeof choice !== "string" || !gift.letters.includes(choice)) return false;
+    // The magic goes onto a tile you already have, a kept one for choice.
+    const plain = run.bag.filter((t) => t.letter === choice && !t.enchant);
+    const tile = plain.find((t) => t.keep) ?? plain[0];
+    if (!tile) return false;
+    tile.enchant = gift.enchant;
   } else {
     const tile = run.bag.find((t) => t.id === choice);
     if (!tile || !canWork(run, gift.kind, tile)) return false;

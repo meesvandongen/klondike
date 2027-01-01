@@ -36,6 +36,8 @@ const charms = {
   thermos: () => block(15, 15, 20, 31, 6, "#3f8f6a") + block(17, 5, 16, 11, 3, "#c9d4df") + block(15, 26, 20, 9, 1, "#fff1d0") + line("M39 12q-5 5 0 10", "#fff", 2.2, { opacity: 0.8 }),
   rope: () => [16, 25, 34].map((y) => oval(25, y + 3, 17, 7, "none", { stroke: "#7a5a30", strokeWidth: 5.4 }) + oval(25, y + 3, 17, 7, "none", { stroke: "#e8c088", strokeWidth: 3 })).join("") + line("M40 38q5 4 3 9", "#e8c088", 3),
   compass: () => disc(25, 25, 20, "#c9a24a") + circle(25, 25, 15, "#fff6e0") + shape("M25 11L30 25H20Z", "#d94f5c") + shape("M25 39L30 25H20Z", "#5a6c8a") + circle(25, 25, 2.4, INK),
+  scarf: () => solid("M29 24L41 22L44 45L33 46Z", "#d94f5c") + line("M33 31l9 -1M34 38l9 -1M34 46v3M38 46v3M42 45v3", "#ffd9c8", 2) + solid("M7 19C7 6 43 6 43 19C43 31 7 31 7 19Z", "#d94f5c") + oval(25, 16, 11, 4.5, "#5a1e2a") + line("M11 24q14 8 28 0", "#ffd9c8", 2.4),
+  coat: () => solid("M17 8H33L45 18L41 31L36 27V45H14V27L9 31L5 18Z", "#3f7fb8") + line("M25 13V45", "#1c3a5c", 2.2) + line("M14 29h22M14 37h22", "#bfe0f7", 2) + block(15, 5, 20, 9, 4, "#fff1d8"),
   unknown: () => text(25, 36, "?", 31, "#8fa8c0"),
 };
 const supplies = {
@@ -50,7 +52,7 @@ const work = {
   keep: () => slab(12, 15) + group("translate(37 13)", glow(0, 0, 11, "#fff0b0", 0.8) + star(0, 0, 10, "#ffd640")),
 };
 const rare = ["pack", "phoenix", "summit"];
-const common = ["pebble", "bird", "tail", "level", "ladder", "pair", "sturdy", "mittens", "thermos", "rope", "compass"];
+const common = ["pebble", "bird", "tail", "level", "ladder", "pair", "sturdy", "mittens", "thermos", "rope", "compass", "scarf"];
 
 function badge(colors, ring, art) {
   return (

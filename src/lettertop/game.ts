@@ -150,6 +150,9 @@ export function restore(data: unknown): Saved {
     for (let step = 0; step < run.step; step++)
       run.taken.push({ foe: step, steep: false, reward: run.plan[step][0] });
   }
+  // Magic tiles from before letters were drawn for them.
+  for (const gift of old.reward?.gifts ?? [])
+    if (run && gift.kind === "tile" && !gift.letters) gift.letters = runs.offerLetters(run);
   return { ...kept, run, duel: old.duel ?? null, stage: old.stage ?? "title", reward: old.reward ?? null };
 }
 
@@ -714,6 +717,24 @@ export function pickTile(app: App, id: number) {
   const { saved } = app;
   const gift = app.picking === null ? undefined : saved.reward?.gifts[app.picking];
   if (!gift || !saved.run || !runs.takeGift(saved.run, gift, id)) return;
+  if (gift.kind === "remove") {
+    const reward = saved.reward!;
+    const removed = (reward.removed ?? 0) + 1;
+    if (removed < runs.REMOVALS && saved.run.bag.length > runs.SMALLEST_BAG) {
+      // Only the workbench is left once it has been used.
+      saved.reward = { gifts: [gift], removed };
+      app.picking = 0;
+      app.sounds.push("tap");
+      return;
+    }
+  }
+  app.picking = null;
+  finishReward(app);
+}
+
+/** Leave the workbench before using all of it. */
+export function doneWorking(app: App) {
+  if (!app.saved.reward?.removed) return;
   app.picking = null;
   finishReward(app);
 }

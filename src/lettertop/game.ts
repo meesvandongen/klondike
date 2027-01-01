@@ -125,7 +125,7 @@ export function restore(data: unknown): Saved {
   const fresh: Saved = {
     version: 4,
     lang: "nl",
-    difficulty: "medium",
+    difficulty: "easy",
     sound: true,
     stats: emptyStats(),
     found: [],
@@ -264,7 +264,7 @@ export function startClimb(app: App, daily = false) {
   saved.run = runs.newRun({
     seed: int(app.rng, 4294967296),
     lang: saved.lang,
-    difficulty: daily ? "medium" : saved.difficulty,
+    difficulty: daily ? "easy" : saved.difficulty,
     daily: daily ? today() : "",
   });
   saved.duel = null;

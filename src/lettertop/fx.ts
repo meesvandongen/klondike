@@ -1,7 +1,7 @@
 // What a word feels like: orbs that fly to whoever is hit, the blow itself, a
 // shake and a cheer that grow with the damage. Everything follows from the
 // effects in the application state and the clock.
-import { charm } from "./content";
+import { source } from "./content";
 import { cream, gold, red, type Canvas, type Layer } from "./draw";
 import type { App, Effect } from "./game";
 
@@ -137,10 +137,11 @@ export function strikes(c: Canvas, app: App, stage: Stage, now: number, t: (nl: 
           const q = clamp((age - 250 - i * 140) / 240);
           if (!q) return;
           const y = middle.y + 30 + big * 6 + i * 32;
-          const label = (bonus.source === "bingo" ? t("Alle stenen", "All tiles") : name(bonus.source)) + "  " + bonus.text;
+          const label = name(bonus.source) + "  " + bonus.text;
           const back = c.box(middle.x - 110, y, 220, 27, { fill: "#08182aee", stroke: gold, line: 2, radius: 14 });
           back.alpha = fade;
-          if (bonus.source !== "bingo") c.image("charm_" + charm(bonus.source).id, middle.x - 106, y + 2, 23, 23).alpha = fade;
+          const art = source(bonus.source).art;
+          if (art) c.image(art, middle.x - 106, y + 2, 23, 23).alpha = fade;
           pop(c, label, middle.x - 88, y + 3, 196, 13, cream, q, fade);
         });
     }

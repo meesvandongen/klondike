@@ -39,6 +39,8 @@ export interface Duel {
   turn: number;
   swaps: number;
   scoreless: number;
+  /** The next attack is halved. */
+  chilled?: boolean;
   /** A rack tile the Ice King has frozen. */
   iced: number | null;
   last: LastPlay | null;
@@ -94,7 +96,8 @@ export function newDuel(options: {
     lang,
     board: emptyBoard(),
     rack: [],
-    bag: shuffle(rng, source),
+    // Tiles are drawn from the end, so kept ones go there.
+    bag: shuffle(rng, source).sort((a, b) => Number(!!a.keep) - Number(!!b.keep)),
     discard: [],
     foeRack: [],
     foeBag: mode === "combat" ? shuffle(rng, fullBag(lang, 10000)) : [],
@@ -146,6 +149,11 @@ export function preview(
     total += 35;
     bonuses.push({ source: "bingo", text: "+35" });
   }
+  for (const p of placements)
+    if (p.tile.enchant === "flame") {
+      total += 12;
+      bonuses.push({ source: "flame", text: "+12" });
+    }
   const owned = loadout?.charms.map(charm) ?? [];
   for (const c of owned) {
     const extra = c.add?.(ctx) ?? 0;
@@ -161,6 +169,11 @@ export function preview(
       bonuses.push({ source: c.id, text: "×" + factor });
     }
   }
+  for (const p of placements)
+    if (p.tile.enchant === "echo") {
+      total *= 2;
+      bonuses.push({ source: "echo", text: "×2" });
+    }
   const blocked = boss === "short" && analysis.words[0].word.length < 3;
   return { ...analysis, total: blocked ? 0 : Math.round(total), bonuses, blocked };
 }
@@ -221,6 +234,11 @@ export function playWord(
     cells: placements.map((p) => p.cell),
   };
   duel.turn++;
+  for (const p of placements) {
+    if (p.tile.enchant === "heart" && loadout)
+      loadout.warmth = Math.min(loadout.maxWarmth, loadout.warmth + 10);
+    if (p.tile.enchant === "frost") duel.chilled = true;
+  }
   if (duel.mode === "combat") {
     duel.foe.hp = Math.max(0, duel.foe.hp - result.total);
     if (!duel.foe.hp) duel.over = "won";
@@ -298,6 +316,10 @@ export function foeTurn(
     if (move.placements.length >= RACK) points += 35;
     if (duel.mode === "combat") {
       points = Math.max(1, Math.round(points * duel.foe.power));
+      if (duel.chilled) {
+        points = Math.ceil(points / 2);
+        bonuses.push({ source: "frost", text: "½" });
+      }
       if (has(loadout, "wool")) {
         points = Math.max(0, points - 2);
         bonuses.push({ source: "wool", text: "-2" });
@@ -337,6 +359,7 @@ export function foeTurn(
       draw(duel, 1, RACK, rng);
     }
   }
+  duel.chilled = false;
   if (boss === "ice" && duel.rack.length) duel.iced = duel.rack[int(rng, duel.rack.length)].id;
   sweep(duel);
   checkClassic(duel);

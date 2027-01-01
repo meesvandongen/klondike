@@ -36,6 +36,12 @@ const press = (a, label) => {
   actions[layer.id]();
 };
 
+/** Take the first card, picking a tile if it is the workbench's. */
+function takeFirst(a) {
+  game.takeReward(a, 0);
+  if (a.screen === "bag") game.pickTile(a, a.saved.run.bag[0].id);
+}
+
 void test("both dictionaries know inflections and reject nonsense", () => {
   for (const word of ["HUIS", "HUIZEN", "HUISJE", "GEFIETST", "GELOPEN", "SNEEUW", "IJS"])
     assert.ok(isWord(dicts.nl, word), word);
@@ -122,7 +128,9 @@ void test("the climb is twelve duels, each region ending at its boss", () => {
     const met = [];
     do {
       met.push(runs.foeFor(run).index);
-      if (!runs.advance(run)) continue;
+      runs.startDuel(run);
+      runs.winDuel(run);
+      runs.advance(run);
     } while (run.region < runs.REGIONS);
     assert.equal(met.length, 12);
     for (const region of [0, 1, 2]) {
@@ -134,21 +142,77 @@ void test("the climb is twelve duels, each region ending at its boss", () => {
   }
 });
 
-void test("a win offers three charms, and cocoa besides when you are cold", () => {
+void test("each step offers a gentle path and a tougher, richer one", () => {
+  for (let seed = 1; seed <= 40; seed++) {
+    const run = runs.newRun({ seed, lang: "nl", difficulty: "medium" });
+    const [gentle, steep] = run.routes;
+    assert.notEqual(gentle.foe, steep.foe);
+    assert.ok(!gentle.steep && steep.steep);
+    assert.ok(["charm", "workshop"].includes(gentle.reward));
+    assert.ok(["strong", "tiles"].includes(steep.reward));
+    const easy = runs.foeFor(run, gentle);
+    const hard = runs.foeFor(run, steep);
+    assert.ok(hard.maxHp > easy.maxHp && hard.power > easy.power);
+    for (let step = 1; step < runs.STEPS; step++) runs.advance(run);
+    assert.deepEqual(run.routes, [{ foe: 4, steep: false, reward: "strong" }]);
+  }
+});
+
+void test("a win offers three cards of the path's kind, and cocoa when cold", () => {
   const run = runs.newRun({ seed: 1, lang: "nl", difficulty: "medium" });
-  assert.deepEqual(runs.winDuel(run).gifts.map((g) => g.kind), ["charm", "charm", "charm"]);
-  run.warmth = 40;
-  const { gifts } = runs.winDuel(run);
-  assert.deepEqual(gifts.map((g) => g.kind), ["charm", "charm", "charm", "cocoa"]);
-  runs.takeGift(run, gifts[3]);
+  const kinds = (reward, warmth) => {
+    run.routes[0] = { foe: 0, steep: false, reward };
+    run.warmth = warmth;
+    return runs.winDuel(run).gifts.map((g) => g.kind);
+  };
+  assert.deepEqual(kinds("charm", 100), ["charm", "charm", "charm"]);
+  assert.deepEqual(kinds("tiles", 100), ["tile", "tile", "tile"]);
+  assert.deepEqual(kinds("workshop", 40), ["remove", "double", "keep", "cocoa"]);
+  runs.takeGift(run, { kind: "cocoa" });
   assert.equal(run.warmth, 75);
-  // Only a boss warms you without being asked, and it offers better charms.
+  // A boss warms you without being asked, and offers better charms.
   for (let step = 1; step < runs.STEPS; step++) runs.advance(run);
-  assert.equal(run.warmth, 75);
+  run.warmth = 40;
   const reward = runs.winDuel(run);
   assert.equal(run.warmth, run.maxWarmth);
   assert.equal(reward.gifts.length, 3);
   assert.ok(reward.gifts.every((g) => charm(g.id).tier > 1));
+});
+
+void test("the workbench and magic tiles change your bag for the climb", () => {
+  const run = runs.newRun({ seed: 2, lang: "nl", difficulty: "medium" });
+  const size = run.bag.length;
+  const q = run.bag.find((t) => t.letter === "Z");
+  assert.equal(runs.takeGift(run, { kind: "remove" }, q.id), true);
+  assert.equal(run.bag.length, size - 1);
+  assert.equal(runs.takeGift(run, { kind: "double" }, run.bag[0].id), true);
+  assert.equal(new Set(run.bag.map((t) => t.id)).size, size);
+  runs.takeGift(run, { kind: "tile", letter: "E", enchant: "flame" });
+  assert.equal(run.bag.filter((t) => t.enchant === "flame").length, runs.SPECIALS);
+  // Kept tiles are on the rack at the start of every duel.
+  const kept = run.bag.find((t) => t.letter === "J");
+  assert.equal(runs.takeGift(run, { kind: "keep" }, kept.id), true);
+  for (let i = 0; i < 10; i++)
+    assert.ok(runs.startDuel(run).rack.some((t) => t.id === kept.id));
+  run.bag = run.bag.slice(0, runs.SMALLEST_BAG);
+  assert.equal(runs.takeGift(run, { kind: "remove" }, run.bag[0].id), false);
+});
+
+void test("magic tiles do what they say", () => {
+  const a = duelApp();
+  const { duel, run } = a.saved;
+  run.charms = [];
+  const word = (enchant) => across("BOOM").map((p, i) => ({ ...p, tile: { ...p.tile, enchant: i ? undefined : enchant } }));
+  const total = (enchant) => duels.preview(duel, word(enchant), dicts.nl, run, undefined).total;
+  assert.equal(total("flame"), total() + 12);
+  assert.equal(total("echo"), total() * 2);
+  assert.ok(total("sharp") > total());
+  run.warmth = 50;
+  duel.foe.hp = 999;
+  const placements = word("heart");
+  duel.rack = placements.map((p) => p.tile);
+  duels.playWord(duel, placements, duels.preview(duel, placements, dicts.nl, run, undefined), run.rng, run);
+  assert.equal(run.warmth, 60);
 });
 
 void test("the small charms that change the rules do what they say", () => {
@@ -171,7 +235,7 @@ void test("a daily climb is the same mountain and the same letters for everyone"
     game.fight(a);
     game.pass(a);
     game.foeMove(a);
-    return [a.saved.run.route, a.saved.duel.rack, a.saved.duel.board];
+    return [a.saved.run.routes, a.saved.duel.rack, a.saved.duel.board];
   };
   assert.deepEqual(start(), start());
 });
@@ -201,7 +265,7 @@ void test("a climb survives saving, reloading and finishing a duel", () => {
   }
   game.settle(again);
   assert.equal(again.screen, "reward");
-  game.takeReward(again, 0);
+  takeFirst(again);
   assert.equal(again.screen, "path");
   assert.equal(again.saved.duel, null);
 });
@@ -234,7 +298,7 @@ void test("twelve wins reach the summit", () => {
     game.play(a);
     game.settle(a);
     if (a.screen === "victory") return assert.equal(win, 12);
-    game.takeReward(a, 0);
+    takeFirst(a);
     if (a.screen === "story") game.enterRegion(a);
     game.fight(a);
   }
@@ -350,8 +414,17 @@ void test("every screen draws in both languages", () => {
     run.charms = charms.slice(0, 9).map((c) => c.id);
     run.warmth = 10;
     a.saved.reward = runs.winDuel(run);
-    for (const screen of "title help stats collection story path reward victory defeat".split(" "))
+    for (const screen of "title help stats collection story path reward bag victory defeat".split(" "))
       show(screen);
+    for (const reward of ["charm", "workshop", "strong", "tiles"]) {
+      run.routes = [{ foe: 0, steep: false, reward }, { foe: 1, steep: true, reward }];
+      a.saved.reward = runs.winDuel(run);
+      show("path");
+      show("reward");
+    }
+    a.picking = 0;
+    a.saved.reward = { gifts: [{ kind: "keep" }] };
+    show("bag");
     for (const [region, list] of foes.entries())
       for (const index of list.keys()) {
         Object.assign(a.saved.duel.foe, { region, index });

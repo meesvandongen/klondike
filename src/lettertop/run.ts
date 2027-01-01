@@ -1,9 +1,10 @@
-// The climb: twelve duels straight up the mountain, four to a region, the fourth
-// against its boss. After each win you pick one of three charms, or warm up.
-import { charms, foes } from "./content";
+// The climb: twelve duels up the mountain, four to a region, the fourth against
+// its boss. Before each duel you pick a path: a gentle one, or a steep one with
+// a tougher foe and a better reward. After a win you pick one of three cards.
+import { charms, enchantIds } from "./content";
 import { newDuel, type Duel, type Loadout } from "./duel";
-import { starterBag } from "./tiles";
-import { hash, next, sample, type Rng } from "./rng";
+import { starterBag, type Enchant, type Tile } from "./tiles";
+import { hash, int, next, sample, type Rng } from "./rng";
 import type { Lang } from "./words";
 
 export type Difficulty = "easy" | "medium" | "hard";
@@ -21,8 +22,11 @@ export interface Run extends Loadout {
   region: number;
   /** 0 to STEPS - 1 within the region. */
   step: number;
-  /** Which foes wait on the way, per region. */
-  route: number[][];
+  /** The paths open from here; one alone before a boss. */
+  routes: Route[];
+  chosen: number;
+  /** Foes already beaten in this region. */
+  met: number[];
   hints: number;
   words: number;
   bestWord: string;
@@ -30,7 +34,23 @@ export interface Run extends Loadout {
   duels: number;
 }
 
-export type Gift = { kind: "charm"; id: string } | { kind: "cocoa" };
+/** What winning a path brings. */
+export type RewardKind = "charm" | "workshop" | "strong" | "tiles";
+
+export interface Route {
+  foe: number;
+  steep: boolean;
+  reward: RewardKind;
+}
+
+/** Ways to change your bag; each asks which tile. */
+export type Work = "remove" | "double" | "keep";
+
+export type Gift =
+  | { kind: "charm"; id: string }
+  | { kind: "tile"; letter: string; enchant: Enchant }
+  | { kind: Work }
+  | { kind: "cocoa" };
 
 export interface Reward {
   gifts: Gift[];
@@ -47,15 +67,16 @@ export function newRun(options: {
   const { lang, difficulty, daily = "" } = options;
   const rng = { seed: daily ? hash("lettertop " + daily + " " + lang) : options.seed >>> 0 };
   const maxWarmth = difficulty === "easy" ? 130 : difficulty === "hard" ? 85 : 100;
-  return {
+  const run: Run = {
     rng,
     lang,
     difficulty,
     daily,
     region: 0,
     step: 0,
-    // Different regulars, then the boss.
-    route: foes.map(() => [...sample(rng, [0, 1, 2, 3], STEPS - 1), BOSS]),
+    routes: [],
+    chosen: 0,
+    met: [],
     charms: [],
     hints: HINTS,
     warmth: maxWarmth,
@@ -66,31 +87,52 @@ export function newRun(options: {
     bestPoints: 0,
     duels: 0,
   };
+  openRoutes(run);
+  return run;
+}
+
+/** Lay out the ways on from here. */
+function openRoutes(run: Run) {
+  run.chosen = 0;
+  if (isBoss(run)) {
+    run.routes = [{ foe: BOSS, steep: false, reward: "strong" }];
+    return;
+  }
+  const [a, b] = sample(run.rng, [0, 1, 2, 3].filter((i) => !run.met.includes(i)), 2);
+  run.routes = [
+    { foe: a, steep: false, reward: sample(run.rng, ["charm", "workshop"] as const, 1)[0] },
+    { foe: b, steep: true, reward: sample(run.rng, ["strong", "tiles"] as const, 1)[0] },
+  ];
 }
 
 export const isBoss = (run: Run) => run.step === STEPS - 1;
 /** 1 to 9, for showing progress. */
 export const stageOf = (run: Run) => run.region * STEPS + run.step + 1;
 
-export function foeFor(run: Run): Duel["foe"] {
+/** How much more a foe on a steep path can take, and hits. */
+const STEEP = { health: 1.2, power: 1.1 };
+
+export function foeFor(run: Run, route = run.routes[run.chosen]): Duel["foe"] {
   const { region, step, difficulty } = run;
+  const steep = route.steep ? 1 : 0;
   const level = difficulty === "easy" ? -1 : difficulty === "hard" ? 1 : 0;
   const health = Math.round(
     [
-      [55, 65, 75, 75],
-      [80, 90, 100, 100],
-      [118, 130, 148, 170],
+      [45, 55, 65, 70],
+      [70, 78, 88, 95],
+      [102, 115, 128, 148],
     ][region][step] *
-      (1 + level * 0.1),
+      (1 + level * 0.1) *
+      (steep ? STEEP.health : 1),
   );
   const boss = isBoss(run) ? 1 : 0;
-  const sharpness = [0.2, 0.35, 0.5][region] + boss * 0.08 + level * 0.12;
+  const sharpness = [0.2, 0.35, 0.5][region] + boss * 0.08 + level * 0.12 + steep * 0.08;
   return {
     region,
-    index: run.route[region][step],
+    index: route.foe,
     hp: health,
     maxHp: health,
-    power: [0.42, 0.45, 0.64][region] * [0.74, 1, 1.05][level + 1],
+    power: [0.38, 0.42, 0.55][region] * [0.74, 1, 1.05][level + 1] * (steep ? STEEP.power : 1),
     skill: {
       sharpness: Math.max(0.05, Math.min(1, sharpness)),
       reach: Math.max(4, Math.min(11, [5, 6, 7][region] + boss + level)),
@@ -98,7 +140,13 @@ export function foeFor(run: Run): Duel["foe"] {
   };
 }
 
-export function startDuel(run: Run): Duel {
+// Points a foe's word is worth before its power, by region (measured by
+// scripts/balance.ts), so a path can say roughly what it will cost.
+const TYPICAL = [11, 12.5, 12.5];
+export const attackOf = (foe: Duel["foe"]) => Math.round(foe.power * TYPICAL[foe.region]);
+
+export function startDuel(run: Run, choice = 0): Duel {
+  run.chosen = choice;
   return newDuel({ mode: "combat", lang: run.lang, foe: foeFor(run), rng: run.rng, loadout: run });
 }
 
@@ -125,31 +173,81 @@ export function offerCharms(run: Run, count: number, odds: number[] = ODDS.way):
   return picked;
 }
 
-/** Three charms, and a cup of cocoa besides when you are cold. */
+export const SPECIALS = 2;
+// Letters a special tile may carry: ones that are easy to use.
+const SPECIAL = "EEEAAIINNOORRSSTTDLKGM";
+
+function offerTiles(run: Run): Gift[] {
+  return sample(run.rng, enchantIds, 3).map((enchant) => ({
+    kind: "tile",
+    enchant,
+    letter: SPECIAL[int(run.rng, SPECIAL.length)],
+  }));
+}
+
+/** Three cards of the path's kind, and cocoa besides when you are cold. */
 export function winDuel(run: Run): Reward {
+  const route = run.routes[run.chosen];
   run.duels++;
+  if (route.foe !== BOSS) run.met.push(route.foe);
   if (run.charms.includes("thermos")) run.warmth = Math.min(run.maxWarmth, run.warmth + THERMOS);
   // Beating a boss warms you right through.
   if (isBoss(run)) run.warmth = run.maxWarmth;
-  const gifts: Gift[] = offerCharms(run, 3, isBoss(run) ? ODDS.boss : ODDS.way).map((id) => ({ kind: "charm", id }));
+  const charmGifts = (odds: number[]): Gift[] => offerCharms(run, 3, odds).map((id) => ({ kind: "charm", id }));
+  const gifts: Gift[] =
+    route.reward === "workshop"
+      ? [{ kind: "remove" }, { kind: "double" }, { kind: "keep" }]
+      : route.reward === "tiles"
+        ? offerTiles(run)
+        : charmGifts(route.reward === "strong" ? ODDS.boss : ODDS.way);
   if (run.warmth < run.maxWarmth) gifts.push({ kind: "cocoa" });
   return { gifts };
 }
 
-export function takeGift(run: Run, gift: Gift) {
-  if (gift.kind === "cocoa")
+/** The fewest tiles a bag may be cut down to, and the most you may keep. */
+export const SMALLEST_BAG = 30;
+export const MOST_KEPT = 3;
+
+const nextId = (bag: Tile[]) => Math.max(0, ...bag.map((t) => t.id)) + 1;
+
+/** Whether the workshop can do this to this tile. */
+export function canWork(run: Run, work: Work, tile: Tile) {
+  if (work === "remove") return run.bag.length > SMALLEST_BAG;
+  if (work === "keep") return !tile.keep && run.bag.filter((t) => t.keep).length < MOST_KEPT;
+  return true;
+}
+
+/** Take a reward. The workshop's needs to know which tile. */
+export function takeGift(run: Run, gift: Gift, tileId?: number) {
+  if (gift.kind === "cocoa") {
     run.warmth = Math.min(run.maxWarmth, run.warmth + cocoaAmount(run));
-  else if (!run.charms.includes(gift.id)) {
+  } else if (gift.kind === "charm") {
+    if (run.charms.includes(gift.id)) return true;
     run.charms.push(gift.id);
     if (gift.id === "compass") run.hints++;
+  } else if (gift.kind === "tile") {
+    // Two of them, or one would hardly ever be drawn.
+    for (let i = 0; i < SPECIALS; i++)
+      run.bag.push({ id: nextId(run.bag), letter: gift.letter, enchant: gift.enchant });
+  } else {
+    const tile = run.bag.find((t) => t.id === tileId);
+    if (!tile || !canWork(run, gift.kind, tile)) return false;
+    if (gift.kind === "remove") run.bag = run.bag.filter((t) => t !== tile);
+    else if (gift.kind === "double") run.bag.push({ ...tile, keep: false, id: nextId(run.bag) });
+    else tile.keep = true;
   }
+  return true;
 }
 
 /** One step up. Returns true when that step reaches a new region. */
 export function advance(run: Run): boolean {
-  if (++run.step < STEPS) return false;
-  run.step = 0;
-  run.region++;
-  run.hints = HINTS + (run.charms.includes("compass") ? 1 : 0);
-  return true;
+  const higher = ++run.step >= STEPS;
+  if (higher) {
+    run.step = 0;
+    run.region++;
+    run.met = [];
+    run.hints = HINTS + (run.charms.includes("compass") ? 1 : 0);
+  }
+  if (run.region < REGIONS) openRoutes(run);
+  return higher;
 }

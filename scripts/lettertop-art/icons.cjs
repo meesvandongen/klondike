@@ -42,6 +42,13 @@ const supplies = {
   insight: () => glow(25, 20, 22, "#ffe58a", 0.85) + solid("M25 6C14 6 11 19 18 25Q20 29 20 33H30Q30 29 32 25C39 19 36 6 25 6Z", "#ffd84f") + block(19, 33, 12, 10, 3, "#c9d4df") + line("M19 37h12M19 40h12", "#6c7c92", 1) + shine(19, 14, 3, 5, 30) + line("M21 23l4 -6 4 6", "#c07a10", 1.6),
   cocoa: () => line("M34 24q12 0 9 9t-11 7", "#7c2430", 6) + line("M34 24q12 0 9 9t-11 7", "#d94f5c", 3.4) + solid("M9 20H36V36Q36 46 22 46T9 36Z", "#d94f5c") + oval(22.5, 21, 13.5, 4.5, "#5a3020", edge("#d94f5c")) + circle(18, 20, 3, "#fff6e8") + circle(25, 21.5, 2.6, "#fff6e8") + line("M18 5q-6 6 0 12M28 4q-6 6 0 12", "#fff", 2.4, { opacity: 0.8 }) + star(22, 35, 5, "#fff1d0"),
 };
+// What the workbench can do to a tile.
+const slab = (x, y, c = "#fff1d0") => block(x, y, 26, 28, 5, c) + text(x + 13, y + 20, "A", 17, INK);
+const work = {
+  remove: () => slab(12, 11) + line("M10 40L40 10", "#7c1432", 7) + line("M10 40L40 10", "#ff7a8a", 3.6),
+  double: () => slab(6, 5, "#d6c9a6") + slab(18, 16) + disc(40, 12, 8, "#4a9c5c") + line("M36 12h8M40 8v8", "#fff", 2.4),
+  keep: () => slab(12, 15) + group("translate(37 13)", glow(0, 0, 11, "#fff0b0", 0.8) + star(0, 0, 10, "#ffd640")),
+};
 const rare = ["pack", "phoenix", "summit"];
 const common = ["pebble", "bird", "tail", "level", "ladder", "pair", "sturdy", "mittens", "thermos", "rope", "compass"];
 
@@ -67,5 +74,6 @@ module.exports = () => {
     const [face, ring] = tones[rare.includes(name) ? "rare" : common.includes(name) ? "common" : "uncommon"];
     save("charm_" + name, 50, 50, () => badge(name === "unknown" ? "#22344e" : face, name === "unknown" ? "#5a7290" : ring, art()), { scale: 2.6 });
   }
+  for (const [name, art] of Object.entries(work)) save("work_" + name, 50, 50, () => badge("#7a5a3a", "#e8c088", art()), { scale: 2.6 });
   for (const [name, art] of Object.entries(supplies)) save("supply_" + name, 50, 50, () => bottle(art()), { scale: 2.6 });
 };

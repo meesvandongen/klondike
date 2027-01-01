@@ -1,9 +1,15 @@
 import type { Lang } from "./words";
 
+export type Enchant = "flame" | "frost" | "heart" | "echo" | "sharp";
+
 export interface Tile {
   id: number;
   /** Upper case letter, or "?" for a blank. */
   letter: string;
+  /** A special tile, won on a steep path. */
+  enchant?: Enchant;
+  /** Drawn into your opening rack every duel. */
+  keep?: boolean;
 }
 
 // Per language: letter, how many in a full bag, and its value.
@@ -30,7 +36,8 @@ for (const lang of ["nl", "en"] as const)
 
 export function letterValue(lang: Lang, tile: Tile): number {
   // A blank scores nothing, whatever letter it stands for.
-  return tile.letter === "?" ? 0 : values[lang][tile.letter];
+  const base = tile.letter === "?" ? 0 : values[lang][tile.letter];
+  return tile.enchant === "sharp" ? base + 3 : base;
 }
 
 export function valueOf(lang: Lang, letter: string): number {

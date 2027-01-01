@@ -20,6 +20,7 @@ export type Screen =
   | "path"
   | "duel"
   | "reward"
+  | "bag"
   | "victory"
   | "defeat"
   | "result";
@@ -36,7 +37,7 @@ export interface Stats {
 }
 
 export interface Saved {
-  version: 3;
+  version: 4;
   lang: Lang;
   difficulty: Difficulty;
   sound: boolean;
@@ -80,6 +81,8 @@ export interface App {
   back: Screen;
   modal: Modal;
   page: number;
+  /** Which workshop card is waiting for a tile. */
+  picking: number | null;
   /** Rack tile picked up, by id. */
   picked: number | null;
   /** Typing position on the board. */
@@ -115,7 +118,7 @@ const emptyStats = (): Stats => ({
 
 export function restore(data: unknown): Saved {
   const fresh: Saved = {
-    version: 3,
+    version: 4,
     lang: "nl",
     difficulty: "medium",
     sound: true,
@@ -127,7 +130,7 @@ export function restore(data: unknown): Saved {
     reward: null,
   };
   const old = data as Partial<Omit<Saved, "version">> & { version?: number };
-  if (old?.version !== 1 && old?.version !== 2 && old?.version !== 3) return fresh;
+  if (!old?.version || old.version > 4) return fresh;
   const kept: Saved = {
     ...fresh,
     lang: old.lang ?? fresh.lang,
@@ -137,7 +140,7 @@ export function restore(data: unknown): Saved {
     found: (old.found ?? []).filter((id) => charms.some((c) => c.id === id)),
   };
   // A climb saved under older rules is dropped; what you found is kept.
-  if (old.version !== 3) return kept;
+  if (old.version !== 4) return kept;
   return { ...kept, run: old.run ?? null, duel: old.duel ?? null, stage: old.stage ?? "title", reward: old.reward ?? null };
 }
 
@@ -152,6 +155,7 @@ export function newApp(
     back: "title",
     modal: "",
     page: 0,
+    picking: null,
     picked: null,
     cursor: null,
     pending: [],
@@ -200,7 +204,7 @@ function go(app: App, screen: Screen) {
   app.modal = "";
   app.info = null;
   // Reference screens are not places a climb can be resumed from.
-  if (!["title", "help", "stats", "collection"].includes(screen)) app.saved.stage = screen;
+  if (!["title", "help", "stats", "collection", "bag"].includes(screen)) app.saved.stage = screen;
 }
 
 export function open(app: App, screen: "help" | "stats" | "collection" | "title") {
@@ -282,14 +286,15 @@ export const bossRule = (duel: Duel) => (duel.mode === "combat" ? foeOf(duel).ru
 export const langOf = (app: App): Lang =>
   app.screen === "title" ? app.saved.lang : (app.saved.duel?.lang ?? app.saved.run?.lang ?? app.saved.lang);
 
-/** Take on whoever stands at the next step. */
-export function fight(app: App) {
+/** Take one of the paths on. */
+export function fight(app: App, choice = 0) {
   const { saved } = app;
   const run = saved.run!;
   if (app.screen !== "path") return;
   clearHands(app);
   app.sounds.push("tap");
-  saved.duel = runs.startDuel(run);
+  if (!run.routes[choice]) return;
+  saved.duel = runs.startDuel(run, choice);
   effect(app, "banner", 3200, { value: say(run.lang, foeOf(saved.duel).greet) });
   go(app, "duel");
 }
@@ -682,7 +687,40 @@ export function takeReward(app: App, index: number) {
   const run = saved.run!;
   const gift = saved.reward?.gifts[index];
   if (!gift) return;
+  if (gift.kind === "remove" || gift.kind === "double" || gift.kind === "keep") {
+    app.picking = index;
+    app.sounds.push("tap");
+    go(app, "bag");
+    return;
+  }
   runs.takeGift(run, gift);
+  finishReward(app);
+}
+
+/** The tile a workshop card is used on. */
+export function pickTile(app: App, id: number) {
+  const { saved } = app;
+  const gift = app.picking === null ? undefined : saved.reward?.gifts[app.picking];
+  if (!gift || !saved.run || !runs.takeGift(saved.run, gift, id)) return;
+  app.picking = null;
+  finishReward(app);
+}
+
+export function openBag(app: App) {
+  app.picking = null;
+  app.sounds.push("tap");
+  go(app, "bag");
+}
+
+export function closeBag(app: App) {
+  const back = app.picking === null ? "path" : "reward";
+  app.picking = null;
+  go(app, back);
+}
+
+function finishReward(app: App) {
+  const { saved } = app;
+  const run = saved.run!;
   discover(app);
   app.sounds.push("coin");
   saved.duel = null;

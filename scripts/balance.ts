@@ -54,15 +54,35 @@ function playerTurn(run: Run, duel: Duel, skill: Skill, rng: Rng) {
   return 0;
 }
 
-// Take the best tier on offer, or warm up when cold.
+// Which path a bot takes: the steep one while it is warm, or always one kind.
+type Policy = "sensible" | "gentle" | "steep";
+const choose = (run: Run, policy: Policy) =>
+  run.routes.length < 2 || policy === "gentle" ? 0 : policy === "steep" ? 1 : run.warmth > run.maxWarmth * 0.6 ? 1 : 0;
+
+// Take the best card on offer, or warm up when cold.
+const MAGIC = ["echo", "flame", "heart", "sharp", "frost"];
+const AWKWARD = "QXYJCVZW";
 function takeReward(run: Run) {
   const { gifts } = runs.winDuel(run);
   const cocoa = gifts.find((g) => g.kind === "cocoa");
+  if (cocoa && run.warmth < run.maxWarmth * 0.5) return runs.takeGift(run, cocoa);
   const tier = (id: string) => charms.find((c) => c.id === id)!.tier;
-  const best = gifts
-    .flatMap((g) => (g.kind === "charm" ? [g] : []))
-    .sort((a, b) => tier(b.id) - tier(a.id))[0];
-  runs.takeGift(run, cocoa && (run.warmth < run.maxWarmth * 0.5 || !best) ? cocoa : best);
+  const first = gifts[0];
+  if (first.kind === "charm") {
+    const best = gifts.flatMap((g) => (g.kind === "charm" ? [g] : [])).sort((a, b) => tier(b.id) - tier(a.id))[0];
+    return runs.takeGift(run, best);
+  }
+  if (first.kind === "tile") {
+    const best = gifts
+      .flatMap((g) => (g.kind === "tile" ? [g] : []))
+      .sort((a, b) => MAGIC.indexOf(a.enchant) - MAGIC.indexOf(b.enchant))[0];
+    return runs.takeGift(run, best);
+  }
+  // At the workbench: throw out an awkward letter, else copy a good tile.
+  const awkward = AWKWARD.split("").map((l) => run.bag.find((t) => t.letter === l && !t.enchant)).find(Boolean);
+  if (awkward && runs.takeGift(run, { kind: "remove" }, awkward.id)) return;
+  const good = run.bag.find((t) => t.enchant) ?? run.bag.find((t) => t.letter === "?") ?? run.bag.find((t) => t.letter === "E")!;
+  return runs.takeGift(run, { kind: "double" }, good.id);
 }
 
 interface Climb {
@@ -71,21 +91,28 @@ interface Climb {
   turns: number;
   duels: number;
   charms: number;
+  /** What a foe word is worth before its power, by region. */
+  hit: [number, number][];
   /** Points per turn in each region. */
   points: [number, number][];
 }
 
-function climb(difficulty: Difficulty, skill: Skill, seed: number, start?: string): Climb {
+function climb(difficulty: Difficulty, skill: Skill, seed: number, start?: string, policy: Policy = "sensible"): Climb {
   const run = runs.newRun({ seed: seed * 7919, lang: "nl", difficulty });
   const rng = { seed: seed * 31 };
   if (start) runs.takeGift(run, { kind: "charm", id: start });
-  const out: Climb = { won: false, stage: 1, turns: 0, duels: 0, charms: 0, points: [[0, 0], [0, 0], [0, 0]] };
+  const out: Climb = { won: false, stage: 1, turns: 0, duels: 0, charms: 0, hit: [[0, 0], [0, 0], [0, 0]], points: [[0, 0], [0, 0], [0, 0]] };
   while (run.region < runs.REGIONS) {
-    const duel = runs.startDuel(run);
+    const duel = runs.startDuel(run, choose(run, policy));
     let guard = 0;
     while (!duel.over && guard++ < 200) {
-      if (duel.toMove) duels.foeTurn(duel, dict, run.rng, run, ruleOf(run, duel));
-      else {
+      if (duel.toMove) {
+        duels.foeTurn(duel, dict, run.rng, run, ruleOf(run, duel));
+        if (duel.last?.who === 1) {
+          out.hit[run.region][0] += duel.last.points / duel.foe.power;
+          out.hit[run.region][1]++;
+        }
+      } else {
         const points = playerTurn(run, duel, skill, rng);
         out.points[run.region][0] += points;
         out.points[run.region][1]++;
@@ -140,12 +167,12 @@ function charmValues(seeds: number[]) {
 
 // ── Reports ─────────────────────────────────────────────────────────────────
 
-type Job = { kind: "climb"; difficulty: Difficulty; player: string; seeds: number[]; start?: string } | { kind: "charms"; seeds: number[] };
+type Job = { kind: "climb"; difficulty: Difficulty; player: string; seeds: number[]; start?: string; policy?: Policy } | { kind: "charms"; seeds: number[] };
 
 const work = (job: Job) =>
   job.kind === "charms"
     ? charmValues(job.seeds)
-    : job.seeds.map((seed) => climb(job.difficulty, players[job.player], seed, job.start));
+    : job.seeds.map((seed) => climb(job.difficulty, players[job.player], seed, job.start, job.policy));
 
 // Jobs run side by side, one process per core.
 async function inParallel(jobs: Job[]): Promise<any[]> {
@@ -198,6 +225,23 @@ async function main() {
     return;
   }
 
+  if (mode === "paths") {
+    const cells = (["casual", "good"] as const).flatMap((player) =>
+      (["gentle", "sensible", "steep"] as Policy[]).map((policy) => ({ player, policy })),
+    );
+    const results = await inParallel(
+      cells.flatMap((cell) =>
+        range(0, 4).map((i) => ({ kind: "climb" as const, difficulty: "medium" as const, ...cell, seeds: range(1 + i * 50, 50) })),
+      ),
+    );
+    console.log("Normal, by how a player picks paths:");
+    cells.forEach(({ player, policy }, i) => {
+      const all: Climb[] = results.slice(i * 4, i * 4 + 4).flat();
+      console.log(`  ${player.padEnd(7)} ${policy.padEnd(9)} wins ${((all.filter((c) => c.won).length / all.length) * 100).toFixed(0).padStart(3)}%`);
+    });
+    return;
+  }
+
   const games = Number(mode) || 40;
   const cells = (["easy", "medium", "hard"] as const).flatMap((difficulty) =>
     Object.keys(players).map((player) => ({ difficulty, player })),
@@ -206,6 +250,11 @@ async function main() {
     range(0, 4).map((i) => ({ kind: "climb" as const, ...cell, seeds: range(1 + i * (games / 4), games / 4) })),
   );
   const results = await inParallel(jobs);
+  const typical = [0, 1, 2].map((r) => {
+    const all: Climb[] = results.flat();
+    return (all.reduce((n, c) => n + c.hit[r][0], 0) / all.reduce((n, c) => n + c.hit[r][1], 0)).toFixed(1);
+  });
+  console.log("foe word before power, by region:", typical.join(" "));
   console.log("difficulty player    wins  turns/duel  turns/climb(winners)  points/turn by region  lost at step");
   cells.forEach((cell, i) => {
     const all: Climb[] = results.slice(i * 4, i * 4 + 4).flat();

@@ -168,7 +168,7 @@ app
       const finish = () => setTimeout(() => app.exit(0), 1500);
       if (linux && game === "lettertop") {
         // Start a climb and reach the first duel through the input bridge.
-        const path = ["Nieuwe klim", "Op weg!", "Duel", "SPEEL"];
+        const path = ["Nieuwe klim", "Op weg!", "Kies dit pad", "SPEEL"];
         let stage = 0;
         mainWindow.on("-lynx-message", (name, board) => {
           if (name !== "board" || stage >= path.length) return;

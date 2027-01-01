@@ -1,6 +1,6 @@
 // Every screen, drawn from the application state at a moment in time.
 import { CENTER, SIZE, premiumAt } from "./board";
-import { charm, charms, foes, regions, say } from "./content";
+import { charm, charms, enchants, foes, regions, say, source } from "./content";
 import type { Foe, Text } from "./content";
 import { canvas, cream, gold, green, ink, muted, red, type Canvas, type Layer, type Scene, type Tip } from "./draw";
 import { rackSize, type Duel } from "./duel";
@@ -9,7 +9,7 @@ import * as game from "./game";
 import type { App } from "./game";
 import { pages } from "./help";
 import * as runs from "./run";
-import type { Gift, Run } from "./run";
+import type { Gift, RewardKind, Route, Run } from "./run";
 import { letterValue, type Tile } from "./tiles";
 import type { Lang } from "./words";
 
@@ -81,6 +81,7 @@ export function view(app: App, now: number): View {
     path: pathScreen,
     duel: duelScreen,
     reward: rewardScreen,
+    bag: bagScreen,
     victory: endScreen,
     defeat: endScreen,
     result: resultScreen,
@@ -119,7 +120,10 @@ function tileTip({ lang, t }: Ctx, item: Tile): Tip {
   const value = letterValue(lang, item);
   if (item.letter === "?")
     return { title: t("Blanco steen", "Blank tile"), body: t("Mag elke letter zijn. Telt zelf 0 punten.", "Stands for any letter. Scores 0 itself."), art: "tile_plain" };
-  return { title: item.letter + " · " + value + " " + (value === 1 ? t("punt", "point") : t("punten", "points")), art: "tile_plain" };
+  const title = item.letter + " · " + value + " " + (value === 1 ? t("punt", "point") : t("punten", "points"));
+  const magic = item.enchant && enchants[item.enchant];
+  if (!magic) return { title, art: "tile_plain" };
+  return { title, body: say(lang, magic.text), art: "tile_" + item.enchant, note: say(lang, magic.name) };
 }
 
 function charmTip({ s }: Ctx, id: string): Tip {
@@ -152,7 +156,7 @@ function tile(
   const { c, lang } = ctx;
   const shown = options.as ?? (t.letter === "?" ? "★" : t.letter);
   const layers = [
-    c.image(options.art ?? "tile_plain", x, y, size, size + size * 0.08, id),
+    c.image(t.enchant ? "tile_" + t.enchant : (options.art ?? "tile_plain"), x, y, size, size + size * 0.08, id),
     c.text(shown, x, y + size * 0.06, size - size * 0.1, Math.round(size * 0.56), t.letter === "?" ? "#7a5b9c" : ink, id),
   ];
   const value = letterValue(lang, t);
@@ -207,7 +211,8 @@ function hud(ctx: Ctx, run: Run) {
   c.text(t("WARMTE", "WARMTH"), 32, 622, 220, 11, muted, null, "left");
   c.bar(32, 648, 220, run.warmth, run.maxWarmth, "#e8784f");
   c.text(t("AMULETTEN", "CHARMS"), 290, 618, 360, 10, muted, null, "left");
-  charmRow(ctx, run.charms, 290, 636, 40, 9);
+  const small = run.charms.length > 8;
+  charmRow(ctx, run.charms, 290, small ? 640 : 636, small ? 27 : 40, small ? 13 : 9);
   if (!run.charms.length) c.text(t("Nog geen", "None yet"), 290, 646, 120, 12, "#8fa8c0", null, "left");
   c.text(t("Stap ", "Step ") + runs.stageOf(run) + " / " + runs.REGIONS * runs.STEPS, 720, 640, 150, 16, gold);
 }
@@ -343,52 +348,53 @@ function storyScreen(ctx: Ctx) {
   c.hover(c.button(t("Op weg!", "Set out!"), 350, 486, 200, () => game.enterRegion(app), "primary", 48, 17), { halo: true });
 }
 
-/** This region's four duels, climbing the painted chart. */
+const rewardLooks: Record<RewardKind, { name: Text; about: Text; art: string }> = {
+  charm: { name: ["Amulet", "Charm"], about: ["Kies 1 van 3 amuletten", "Pick 1 of 3 charms"], art: "charm_pebble" },
+  workshop: { name: ["Werkbank", "Workbench"], about: ["Een steen wegdoen, verdubbelen of vasthouden", "Remove, double or keep a tile"], art: "tile_plain" },
+  strong: { name: ["Sterk amulet", "Strong charm"], about: ["Kies 1 van 3 sterke of zeldzame amuletten", "Pick 1 of 3 strong or rare charms"], art: "charm_summit" },
+  tiles: { name: ["Magische steen", "Magic tile"], about: ["Kies 1 van 3 bijzondere stenen voor je tas", "Pick 1 of 3 special tiles for your bag"], art: "tile_flame" },
+};
+
+/** Everything a path asks and gives, so the choice is an open one. */
+function routeCard(ctx: Ctx, run: Run, route: Route, index: number, x: number) {
+  const { app, c, s, t } = ctx;
+  const boss = runs.isBoss(run);
+  const foe = foes[run.region][route.foe];
+  const stats = runs.foeFor(run, route);
+  const reward = rewardLooks[route.reward];
+  const start = c.layers.length;
+  const id = cardFrame(ctx, x, 70, 258, 490, () => game.fight(app, index), route.steep || boss);
+  const title = boss ? t("DE BAAS", "THE BOSS") : route.steep ? t("STEIL PAD", "STEEP PATH") : t("RUSTIG PAD", "GENTLE PATH");
+  c.text(title, x, 88, 258, 16, route.steep || boss ? red : green, id);
+  c.image(foeArt(foe, "idle"), x + 69, 112, 120, 120, id);
+  c.paragraph(s(foe.name), x + 12, 236, 234, 17, gold, id);
+  if (foe.ruleText) c.paragraph(s(foe.ruleText), x + 16, 262, 226, 11, cream, id);
+  const rows: [string, string][] = [
+    [t("Leven", "Health"), String(stats.maxHp)],
+    [t("Aanval", "Attack"), "± " + runs.attackOf(stats) + t(" warmte per beurt", " warmth a turn")],
+  ];
+  rows.forEach(([label, value], i) => {
+    c.box(x + 14, 296 + i * 30, 230, 26, { fill: "#ffffff12", radius: 8 }, id);
+    c.text(label, x + 24, 301 + i * 30, 70, 12, muted, id, "left");
+    c.text(value, x + 84, 300 + i * 30, 154, 13, cream, id);
+  });
+  c.text(boss ? t("ALS JE WINT", "IF YOU WIN") : t("BELONING", "REWARD"), x, 368, 258, 11, muted, id);
+  c.image(reward.art, x + 101, 386, 56, 56, id);
+  c.text(s(reward.name), x, 448, 258, 16, gold, id);
+  c.paragraph(s(reward.about), x + 18, 472, 222, 12, cream, id);
+  c.text(t("Kies dit pad", "Take this path"), x, 528, 258, 14, route.steep || boss ? red : green, id);
+  c.claim(start, id);
+}
+
+/** The ways on from here. */
 function pathScreen(ctx: Ctx) {
   const { app, c, s, t } = ctx;
   const run = app.saved.run!;
   topBar(ctx, s(regions[run.region].name));
-  c.image("map_" + run.region, 180, 64, 540, 538);
-  const spots = [
-    { x: 345, y: 515, size: 84 },
-    { x: 540, y: 425, size: 84 },
-    { x: 350, y: 300, size: 84 },
-    { x: 480, y: 155, size: 118 },
-  ];
-  spots.slice(1).forEach((to, i) => {
-    const from = spots[i];
-    for (let k = 1; k < 9; k++) {
-      const p = 0.2 + (k - 1) * 0.087;
-      const done = i < run.step;
-      c.box(from.x + (to.x - from.x) * p - 4, from.y + (to.y - from.y) * p - 4, 8, 8, { fill: done ? "#c2412f" : "#8a6a48", stroke: done ? "#fff0cd" : undefined, radius: 4 });
-    }
-  });
-  spots.forEach(({ x, y, size }, step) => {
-    const foe = foes[run.region][run.route[run.region][step]];
-    const here = step === run.step;
-    const id = c.bind(() => {
-      if (here) game.fight(app);
-    });
-    if (here) {
-      c.box(x - size / 2 - 8, y - size / 2 - 8, size + 16, size + 16, { fill: "#ffcf6a88", stroke: "#b0641c", line: 3, radius: size }, id).motion = "glow";
-    }
-    const face = c.image(foeArt(foe, step < run.step ? "hurt" : "idle"), x - size / 2, y - size / 2, size, size, id);
-    if (here) face.motion = "pulse";
-    if (step < run.step) {
-      face.alpha = 0.55;
-      c.text("✓", x - 30, y - 22, 60, 38, "#2f7a46", id);
-    }
-    if (here) {
-      c.image("climber", x - size / 2 - 40, y - 12, 44, 52, id).motion = "float";
-      c.box(x - 48, y + size / 2 + 2, 96, 30, { fill: "#3a2616ee", stroke: "#ffd27a", line: 2, radius: 15 }, id);
-      c.text("Duel", x - 48, y + size / 2 + 6, 96, 16, cream, id);
-    }
-    c.hover(id, {
-      grow: here ? 0.1 : 0.06,
-      halo: here,
-      tip: { title: s(foe.name), body: s(foe.ruleText ?? foe.greet), note: here ? t("Klik om te duelleren", "Click to duel") : undefined },
-    });
-  });
+  c.image("map_" + run.region, 180, 64, 540, 538).alpha = 0.55;
+  const both = run.routes.length > 1;
+  run.routes.forEach((route, i) => routeCard(ctx, run, route, i, both ? 184 + i * 274 : 321));
+  c.button(t("Mijn letters", "My letters") + " (" + run.bag.length + ")", 360, 566, 180, () => game.openBag(app), "secondary", 36, 13);
   // The way up on the left, the boss on the right.
   c.panel(16, 66, 150, 536);
   c.text(t("DE KLIM", "THE CLIMB"), 16, 84, 150, 11, muted);
@@ -417,7 +423,7 @@ function pathScreen(ctx: Ctx) {
     c.text(run.bestPoints, 734, 462, 150, 13, cream);
   }
   hud(ctx, run);
-  infoLine(ctx, 566);
+  infoLine(ctx, 520);
 }
 
 // ── Duel ────────────────────────────────────────────────────────────────────
@@ -547,7 +553,7 @@ function rack(ctx: Ctx, duel: Duel) {
     const y = chosen ? top - 10 : top;
     if (chosen) c.box(x - 3, y - 3, size + 6, size + 10, { fill: app.swapping ? "#ef6a6a88" : "#ffd77a88", stroke: app.swapping ? red : gold, line: 2, radius: 11 }, id);
     const layers = tile(ctx, item, x, y, size, id);
-    const special = item.letter === "?";
+    const special = item.letter === "?" || !!item.enchant;
     c.hover(id, { lift: 7, tip: special ? tileTip(ctx, item) : undefined });
     for (const layer of layers) {
       layer.run = [id!];
@@ -616,9 +622,7 @@ function foePanel(ctx: Ctx, duel: Duel) {
   else if (last?.who === 1) c.paragraph(last.word + "  ·  " + last.points + (classic ? "" : t(" schade", " damage")), 14, 332, 158, 13, red);
 }
 
-function bonusName({ s, t }: Ctx, source: string) {
-  return source === "bingo" ? t("Alle stenen", "All tiles") : s(charm(source).name);
-}
+const bonusName = ({ s }: Ctx, id: string) => s(source(id).name);
 
 function scorePanel(ctx: Ctx, duel: Duel) {
   const { app, c, s, t, now } = ctx;
@@ -676,7 +680,8 @@ function scorePanel(ctx: Ctx, duel: Duel) {
   c.text(t("WARMTE", "WARMTH"), 718, 278, 172, 10, muted);
   const warmth = drained(app, "hurt", run!.warmth, now);
   c.bar(732 + jolt, 300, 144, warmth.value, run!.maxWarmth, "#e8784f", warmth.ghost);
-  charmRow(ctx, run!.charms, 728, 332, 36, 4);
+  const many = run!.charms.length > 8;
+  charmRow(ctx, run!.charms, many ? 722 : 728, 332, many ? 19 : 36, many ? 7 : 4);
   if (!run!.charms.length) c.text(t("Geen amuletten", "No charms"), 718, 344, 172, 11, "#6f8799");
   hintButton(ctx, run!);
 }
@@ -698,7 +703,7 @@ function duelScreen(ctx: Ctx) {
     cellSize: BOARD.cell,
   };
   glint(c, app, stage, now);
-  strikes(c, app, stage, now, t, (id) => ctx.s(charm(id).name));
+  strikes(c, app, stage, now, t, (id) => bonusName(ctx, id));
   // The backdrop is the first layer.
   shake(c, c.layers, app, now, 1);
   // Let the last blow land and be seen before the verdict.
@@ -729,20 +734,79 @@ const tierNames = [
   ["Zeldzaam amulet", "Rare charm"],
 ] as const;
 
+function giftLooks(ctx: Ctx, run: Run, gift: Gift) {
+  const { s, t } = ctx;
+  if (gift.kind === "charm") {
+    const item = charm(gift.id);
+    return { kind: s(tierNames[item.tier - 1]), name: s(item.name), about: s(item.text), art: "charm_" + item.id };
+  }
+  if (gift.kind === "tile") {
+    const magic = enchants[gift.enchant];
+    return { kind: t("Magische stenen", "Magic tiles"), name: runs.SPECIALS + "× " + gift.letter + " · " + s(magic.name), about: s(magic.text), art: "tile_" + gift.enchant };
+  }
+  if (gift.kind === "cocoa")
+    return { kind: t("Uitrusten", "Rest"), name: t("Warme Chocolademelk", "Hot Cocoa"), about: t("Herstel " + runs.cocoaAmount(run) + " warmte.", "Restore " + runs.cocoaAmount(run) + " warmth."), art: "supply_cocoa" };
+  const work = {
+    remove: { name: t("Wegdoen", "Remove"), about: t("Haal een lastige steen uit je tas.", "Take an awkward tile out of your bag."), art: "work_remove" },
+    double: { name: t("Verdubbelen", "Double"), about: t("Stop een kopie van een steen in je tas.", "Add a copy of one tile to your bag."), art: "work_double" },
+    keep: { name: t("Vasthouden", "Keep"), about: t("Een steen naar keuze ligt elk duel al in je rek.", "A tile of your choice starts on your rack every duel."), art: "work_keep" },
+  }[gift.kind];
+  return { kind: t("Werkbank", "Workbench"), ...work };
+}
+
 function giftCard(ctx: Ctx, gift: Gift, x: number, y: number, fn: () => void) {
-  const { app, c, s, t } = ctx;
+  const { app, c } = ctx;
   const start = c.layers.length;
-  const item = gift.kind === "charm" ? charm(gift.id) : null;
-  const id = cardFrame(ctx, x, y, 200, 270, fn, item?.tier === 3);
-  const run = app.saved.run!;
-  c.image(item ? "charm_" + item.id : "supply_cocoa", x + 50, y + 38, 100, 100, id);
-  c.text(item ? s(tierNames[item.tier - 1]).toUpperCase() : t("UITRUSTEN", "REST"), x, y + 14, 200, 10, muted, id);
-  c.paragraph(item ? s(item.name) : t("Warme Chocolademelk", "Hot Cocoa"), x + 8, y + 156, 184, 16, gold, id);
-  const about = item
-    ? s(item.text)
-    : t("Herstel " + runs.cocoaAmount(run) + " warmte.", "Restore " + runs.cocoaAmount(run) + " warmth.");
-  c.paragraph(about, x + 12, y + 204, 176, 13, cream, id);
+  const look = giftLooks(ctx, app.saved.run!, gift);
+  const fine = (gift.kind === "charm" && charm(gift.id).tier === 3) || gift.kind === "tile";
+  const id = cardFrame(ctx, x, y, 200, 270, fn, fine);
+  c.image(look.art, x + 50, y + 38, 100, gift.kind === "tile" ? 108 : 100, id);
+  if (gift.kind === "tile") c.text(gift.letter, x + 50, y + 55, 88, 50, ink, id);
+  c.text(look.kind.toUpperCase(), x, y + 14, 200, 10, muted, id);
+  c.paragraph(look.name, x + 8, y + 156, 184, 16, gold, id);
+  c.paragraph(look.about, x + 12, y + 204, 176, 13, cream, id);
   c.claim(start, id);
+}
+
+/** Every tile you carry; the workshop asks for one here. */
+function bagScreen(ctx: Ctx) {
+  const { app, c, t } = ctx;
+  const run = app.saved.run!;
+  const gift = app.picking === null ? null : app.saved.reward?.gifts[app.picking];
+  const work = gift && (gift.kind === "remove" || gift.kind === "double" || gift.kind === "keep") ? gift.kind : null;
+  c.button("←  " + t("Terug", "Back"), 16, 14, 110, () => game.closeBag(app));
+  const title =
+    work === "remove"
+      ? t("Welke steen gooi je weg?", "Which tile goes?")
+      : work === "double"
+        ? t("Welke steen wil je dubbel?", "Which tile to double?")
+        : work === "keep"
+          ? t("Welke steen houd je vast?", "Which tile to keep?")
+          : t("Mijn letters", "My letters");
+  c.text(title, 150, 20, 600, 26, gold);
+  c.text(
+    work === "keep"
+      ? t("Die ligt elk duel meteen in je rek.", "It starts on your rack in every duel.")
+      : run.bag.length + t(" stenen in je tas", " tiles in your bag"),
+    150, 58, 600, 14, cream,
+  );
+  const tiles = [...run.bag].sort((a, b) => a.letter.localeCompare(b.letter) || a.id - b.id);
+  const perRow = 13;
+  const step = Math.min(70, 560 / Math.ceil(tiles.length / perRow));
+  const size = Math.min(50, step - 10);
+  c.panel(44, 88, 812, Math.ceil(tiles.length / perRow) * step + 22);
+  tiles.forEach((item, i) => {
+    const x = 60 + (i % perRow) * 60;
+    const y = 102 + Math.floor(i / perRow) * step;
+    const able = !!work && runs.canWork(run, work, item);
+    const id = c.bind(() => {
+      if (able) game.pickTile(app, item.id);
+    });
+    const layers = tile(ctx, item, x, y, size, id);
+    if (work && !able) for (const layer of layers) layer.alpha = 0.4;
+    if (item.keep) c.text("★", x - 6, y - 8, 20, 16, gold, id);
+    c.hover(id, { lift: able ? 6 : 2, halo: able, tip: tileTip(ctx, item) });
+  });
 }
 
 function rewardScreen(ctx: Ctx) {
@@ -788,7 +852,8 @@ function endScreen(ctx: Ctx) {
     c.text(label, 236, 360 + i * 30, 200, 14, muted, null, "left");
     c.text(value, 430, 359 + i * 30, 250, 15, cream);
   });
-  charmRow(ctx, run.charms, 450 - (run.charms.length * 45 - 5) / 2, 518, 40, 8);
+  const side = run.charms.length > 11 ? 33 : 40;
+  charmRow(ctx, run.charms, 450 - (run.charms.length * (side + 5) - 5) / 2, 518, side, 16);
   c.hover(c.button(t("Terug naar het dal", "Back to the valley"), 340, 610, 220, () => game.endGame(app), "primary", 48, 16), { halo: true });
   infoLine(ctx, 482);
 }

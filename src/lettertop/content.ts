@@ -1,5 +1,5 @@
 // The charms and the characters of the mountain. Text is [Dutch, English].
-import { isVowel } from "./tiles";
+import { isVowel, type Enchant } from "./tiles";
 import type { Lang } from "./words";
 
 export type Text = readonly [string, string];
@@ -61,6 +61,22 @@ export const charms: Charm[] = [
 ];
 
 export const charm = (id: string) => charms.find((c) => c.id === id)!;
+
+export const enchants: Record<Enchant, { name: Text; text: Text }> = {
+  sharp: { name: ["Geslepen steen", "Honed tile"], text: ["+3 letterwaarde", "+3 letter value"] },
+  heart: { name: ["Hartsteen", "Heart tile"], text: ["Herstelt 10 warmte als je hem legt", "Restores 10 warmth when played"] },
+  frost: { name: ["Vriessteen", "Frost tile"], text: ["Halveert de volgende aanval", "Halves the next attack"] },
+  flame: { name: ["Vlamsteen", "Flame tile"], text: ["+12 schade", "+12 damage"] },
+  echo: { name: ["Echosteen", "Echo tile"], text: ["Je hele beurt telt dubbel", "Your whole turn counts twice"] },
+};
+export const enchantIds = Object.keys(enchants) as Enchant[];
+
+/** What to call, and draw for, whatever changed a score. */
+export function source(id: string): { name: Text; art: string | null } {
+  if (id === "bingo") return { name: ["Alle stenen", "All tiles"], art: null };
+  const magic = enchantIds.find((e) => e === id);
+  return magic ? { name: enchants[magic].name, art: "tile_" + magic } : { name: charm(id).name, art: "charm_" + id };
+}
 
 export type BossRule = "short" | "vowels" | "ice";
 

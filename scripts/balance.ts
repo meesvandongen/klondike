@@ -275,7 +275,9 @@ async function main() {
   }
 
   if (mode === "rewards") {
-    const gifts = ["none", "charm:1", "charm:2", "charm:3", "tile:echo", "tile:flame", "tile:sharp", "tile:heart", "tile:frost", "remove", "double"];
+    const all = ["none", "charm:1", "charm:2", "charm:3", "tile:echo", "tile:flame", "tile:sharp", "tile:heart", "tile:frost", "remove", "double"];
+    const asked = process.argv.slice(3).filter((a) => a !== "--");
+    const gifts = all.filter((gift) => !asked.length || asked.some((a) => gift.startsWith(a)));
     const results = await inParallel(
       gifts.flatMap((gift) =>
         range(0, 4).map((i) => ({ kind: "climb" as const, difficulty: "medium" as const, player: "casual", seeds: range(1 + i * 150, 150), gift })),

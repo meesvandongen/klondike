@@ -20,12 +20,13 @@ Each variant ships as its own executable (Klondike.exe / FreeCell.app / etc.) wi
 Climb a mountain with words. Lay them on an 11×11 board against computer
 opponents; your word score is the damage you deal, and theirs costs warmth.
 
-- **Climb**: three regions of branching paths with duels, tough duels, traders,
-  camps and encounters, each ending in a boss with its own house rule.
-- **Build**: 24 charms change how words score, six kinds of special tile join
-  your bag, and six supplies get you out of trouble.
+- **Climb**: nine duels straight up, three per region, the third against a boss
+  with its own house rule. Warmth carries over from duel to duel.
+- **Pick one of three**: after each win, take a charm (12 change how words
+  score) or a cup of hot cocoa to warm up. Beating a boss warms you right up.
+- **Hints**: three per region lay out your strongest word.
 - **Modes**: new climb, a daily climb (the same mountain for everyone) and a
-  classic duel with a full bag. Reaching the summit unlocks higher altitudes.
+  classic duel with a full bag.
 - **Nederlands / English**: interface and dictionary, switchable on the title
   screen. The dictionaries are built in, so it plays offline.
 

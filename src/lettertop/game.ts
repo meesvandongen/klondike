@@ -1,11 +1,11 @@
 // The whole application as plain data plus the actions that change it. The
 // views draw this; the saved profile is a copy of it.
 import { CENTER, SIZE, type Placement } from "./board";
-import { charm, events, foes, say, supply, type Text } from "./content";
+import { charm, charms, foes, say, type Text } from "./content";
 import * as duels from "./duel";
 import type { Duel, Preview } from "./duel";
 import * as runs from "./run";
-import type { Camp, Difficulty, Reward, Run, Shop } from "./run";
+import type { Difficulty, Reward, Run } from "./run";
 import { int, type Rng } from "./rng";
 import type { Tile } from "./tiles";
 import type { Dictionary, Lang } from "./words";
@@ -16,12 +16,9 @@ export type Screen =
   | "stats"
   | "collection"
   | "story"
-  | "map"
+  | "path"
   | "duel"
   | "reward"
-  | "shop"
-  | "camp"
-  | "event"
   | "victory"
   | "defeat"
   | "result";
@@ -38,27 +35,20 @@ export interface Stats {
 }
 
 export interface Saved {
-  version: 1;
+  version: 2;
   lang: Lang;
   difficulty: Difficulty;
   sound: boolean;
-  /** Highest altitude unlocked, and the one chosen. */
-  unlocked: number;
-  ascent: number;
   stats: Stats;
   found: string[];
   run: Run | null;
   duel: Duel | null;
-  kind: "duel" | "elite" | "boss";
   /** Where "continue" returns to. */
   stage: Screen;
   reward: Reward | null;
-  shop: Shop | null;
-  camp: Camp | null;
-  event: { id: string; choice: number | null; outcome: string } | null;
 }
 
-export type Modal = "" | "menu" | "blank" | "abandon" | "remove" | "bag" | "overwrite";
+export type Modal = "" | "menu" | "blank" | "abandon" | "overwrite";
 export type Mode = "climb" | "daily" | "classic";
 export type Sound =
   | "tap"
@@ -119,27 +109,32 @@ const emptyStats = (): Stats => ({
   dailyFloor: 0,
 });
 
-export function restore(data: Partial<Saved> | null | undefined): Saved {
+export function restore(data: unknown): Saved {
   const fresh: Saved = {
-    version: 1,
+    version: 2,
     lang: "nl",
     difficulty: "medium",
     sound: true,
-    unlocked: 0,
-    ascent: 0,
     stats: emptyStats(),
     found: [],
     run: null,
     duel: null,
-    kind: "duel",
     stage: "title",
     reward: null,
-    shop: null,
-    camp: null,
-    event: null,
   };
-  if (data?.version !== 1) return fresh;
-  return { ...fresh, ...data, stats: { ...fresh.stats, ...data.stats } };
+  const old = data as Partial<Omit<Saved, "version">> & { version?: number };
+  if (old?.version !== 1 && old?.version !== 2) return fresh;
+  const kept: Saved = {
+    ...fresh,
+    lang: old.lang ?? fresh.lang,
+    difficulty: old.difficulty ?? fresh.difficulty,
+    sound: old.sound ?? fresh.sound,
+    stats: { ...fresh.stats, ...old.stats },
+    found: (old.found ?? []).filter((id) => charms.some((c) => c.id === id)),
+  };
+  // A game saved under the old rules cannot be carried on.
+  if (old.version === 1) return kept;
+  return { ...kept, run: old.run ?? null, duel: old.duel ?? null, stage: old.stage ?? "title", reward: old.reward ?? null };
 }
 
 export function newApp(
@@ -239,11 +234,10 @@ export function startClimb(app: App, daily = false) {
     seed: int(app.rng, 4294967296),
     lang: saved.lang,
     difficulty: daily ? "medium" : saved.difficulty,
-    ascent: daily ? 0 : saved.ascent,
     daily: daily ? today() : "",
   });
   saved.duel = null;
-  saved.reward = saved.shop = saved.camp = saved.event = null;
+  saved.reward = null;
   saved.stats.climbs++;
   go(app, "story");
 }
@@ -280,28 +274,16 @@ export const bossRule = (duel: Duel) => (duel.mode === "combat" ? foeOf(duel).ru
 export const langOf = (app: App): Lang =>
   app.screen === "title" ? app.saved.lang : (app.saved.duel?.lang ?? app.saved.run?.lang ?? app.saved.lang);
 
-export function walk(app: App, index: number) {
+/** Take on whoever stands at the next step. */
+export function fight(app: App) {
   const { saved } = app;
   const run = saved.run!;
-  const kind = runs.travel(run, index);
-  if (!kind) return;
+  if (app.screen !== "path") return;
   clearHands(app);
   app.sounds.push("tap");
-  if (kind === "duel" || kind === "elite" || kind === "boss") {
-    saved.kind = kind;
-    saved.duel = runs.startDuel(run, kind);
-    effect(app, "banner", 3200, { value: say(run.lang, foeOf(saved.duel).greet) });
-    go(app, "duel");
-  } else if (kind === "shop") {
-    saved.shop = runs.openShop(run);
-    go(app, "shop");
-  } else if (kind === "camp") {
-    saved.camp = runs.openCamp(run);
-    go(app, "camp");
-  } else {
-    saved.event = { id: runs.pickEvent(run), choice: null, outcome: "" };
-    go(app, "event");
-  }
+  saved.duel = runs.startDuel(run);
+  effect(app, "banner", 3200, { value: say(run.lang, foeOf(saved.duel).greet) });
+  go(app, "duel");
 }
 
 // ── The duel ────────────────────────────────────────────────────────────────
@@ -318,7 +300,7 @@ export const rackLeft = (app: App): Tile[] => {
 export function currentPreview(app: App): Preview | null {
   const { duel, run } = app.saved;
   if (!duel || !app.pending.length) return null;
-  const key = app.pending.map((p) => p.cell + p.as + p.tile.id).join() + duel.turn + duel.spark;
+  const key = app.pending.map((p) => p.cell + p.as + p.tile.id).join() + duel.turn;
   if (app.cache?.key !== key)
     app.cache = {
       key,
@@ -522,14 +504,12 @@ export function play(app: App) {
   }
   app.info = null;
   const cells = app.pending.map((p) => p.cell);
-  const coins = run?.coins ?? 0;
   if (!duels.playWord(duel, app.pending, result, run?.rng ?? app.rng, run ?? undefined)) return;
   clearHands(app);
   const points = result.total;
   effect(app, "mine", 450, { cells });
   if (duel.mode === "combat") effect(app, "hit", 1100, { value: "-" + points });
   app.sounds.push(points >= 30 ? "big" : "word");
-  if (run && run.coins > coins) app.sounds.push("coin");
   if (run) run.words++;
   const word = result.words[0].word;
   if (points > stats.bestPoints) {
@@ -594,59 +574,24 @@ export function foeMove(app: App) {
   if (duel.over) finishSound(app, duel);
 }
 
-export function useSupply(app: App, index: number) {
+/** Lay out the strongest word, a few times per region. */
+export function hint(app: App) {
   const { duel, run } = app.saved;
-  const id = run?.supplies[index];
-  if (!run || !id) return;
-  const fighting = app.screen === "duel" && myTurn(app);
-  const used = () => {
-    run.supplies.splice(index, 1);
-    app.sounds.push("coin");
-    app.cache = null;
-  };
-  if (id === "cocoa") {
-    runs.heal(run, 30);
-    used();
+  if (!duel || !run || !myTurn(app) || !run.hints) return;
+  const move = duels.insight(duel, app.dict(duel.lang), bossRule(duel));
+  if (!move) {
+    app.message = ["Zelfs een hint ziet niets. Ruil je rek.", "Even a hint sees nothing. Swap your rack."];
     return;
   }
-  if (!fighting || !duel) {
-    tell(app, ["Alleen tijdens jouw beurt in een duel.", "Only during your turn in a duel."]);
-    return;
-  }
-  if (id === "insight") {
-    const move = duels.insight(duel, app.dict(duel.lang), run, bossRule(duel));
-    if (!move) {
-      app.message = ["Zelfs het inzicht ziet niets. Ruil je rek.", "Even insight sees nothing. Swap your rack."];
-      return;
-    }
-    recall(app);
-    app.pending = move.placements.map((p) => ({ ...p }));
-    used();
-  } else if (id === "gust") {
-    recall(app);
-    duel.swaps++;
-    duels.swapTiles(duel, duel.rack.map((t) => t.id), run.rng, run);
-    used();
-  } else if (id === "snowflake") {
-    const tile = duel.rack.find((t) => t.id === app.picked);
-    if (!tile) {
-      app.message = ["Kies eerst een steen in je rek.", "Pick a tile in your rack first."];
-      return;
-    }
-    tile.letter = "?";
-    app.picked = null;
-    used();
-  } else if (id === "spark") {
-    duel.spark = true;
-    used();
-  } else if (id === "rope") {
-    duel.roped = true;
-    used();
-  }
+  recall(app);
+  app.pending = move.placements.map((p) => ({ ...p }));
+  run.hints--;
+  app.sounds.push("coin");
+  app.cache = null;
 }
 
-export function describe(app: App, kind: "charm" | "supply", id: string) {
-  const item = kind === "charm" ? charm(id) : supply(id);
+export function describe(app: App, id: string) {
+  const item = charm(id);
   tell(app, [item.name[0] + ": " + item.text[0], item.name[1] + ": " + item.text[1]]);
 }
 
@@ -662,14 +607,13 @@ export function settle(app: App) {
     go(app, "result");
   } else if (duel.over === "won" && run) {
     stats.duels++;
-    const last = saved.kind === "boss" && run.region === foes.length - 1;
+    const last = runs.isBoss(run) && run.region === runs.REGIONS - 1;
     if (last) {
       stats.summits++;
-      if (!run.daily) saved.unlocked = Math.max(saved.unlocked, Math.min(runs.MAX_ASCENT, run.ascent + 1));
       record(app);
       go(app, "victory");
     } else {
-      saved.reward = runs.winDuel(run, saved.kind);
+      saved.reward = runs.winDuel(run);
       app.sounds.push("coin");
       go(app, "reward");
     }
@@ -681,7 +625,7 @@ export function settle(app: App) {
 
 function record(app: App) {
   const { run, stats } = app.saved;
-  if (run?.daily) stats.dailyFloor = Math.max(stats.dailyFloor, run.region * runs.FLOORS + run.floor + 1);
+  if (run?.daily) stats.dailyFloor = Math.max(stats.dailyFloor, runs.stageOf(run));
 }
 
 /** Return to the title from a finished climb or classic game. */
@@ -689,7 +633,7 @@ export function endGame(app: App) {
   const { saved } = app;
   saved.run = null;
   saved.duel = null;
-  saved.reward = saved.shop = saved.camp = saved.event = null;
+  saved.reward = null;
   saved.stage = "title";
   app.effects = [];
   clearHands(app);
@@ -703,105 +647,21 @@ function discover(app: App) {
     if (!app.saved.found.includes(id)) app.saved.found.push(id);
 }
 
-function moveOn(app: App) {
-  const { saved } = app;
-  saved.duel = null;
-  saved.reward = saved.shop = saved.camp = saved.event = null;
-  go(app, "map");
-}
-
-export function takeReward(app: App, index: number | null) {
+export function takeReward(app: App, index: number) {
   const { saved } = app;
   const run = saved.run!;
-  if (index !== null && saved.reward) {
-    runs.takeGift(run, saved.reward.gifts[index]);
-    discover(app);
-    app.sounds.push("coin");
-  }
-  if (saved.kind === "boss" && runs.advanceRegion(run)) {
-    saved.duel = null;
-    saved.reward = null;
-    go(app, "story");
-  } else moveOn(app);
+  const gift = saved.reward?.gifts[index];
+  if (!gift) return;
+  runs.takeGift(run, gift);
+  discover(app);
+  app.sounds.push("coin");
+  saved.duel = null;
+  saved.reward = null;
+  go(app, runs.advance(run) ? "story" : "path");
 }
 
 export function enterRegion(app: App) {
-  go(app, "map");
-}
-
-export function buy(app: App, kind: "charms" | "tiles" | "supplies", index: number) {
-  const { run, shop } = app.saved;
-  if (!run || !shop) return;
-  if (runs.buy(run, shop, kind, index)) {
-    discover(app);
-    app.sounds.push("coin");
-    app.info = null;
-  } else {
-    tell(app, ["Niet genoeg munten of geen plek.", "Not enough coins, or no room."]);
-    app.sounds.push("error");
-  }
-}
-
-export function askRemove(app: App) {
-  const { run, shop } = app.saved;
-  if (!run || !shop || shop.removed) return;
-  if (run.coins < runs.REMOVE_PRICE) {
-    tell(app, ["Niet genoeg munten.", "Not enough coins."]);
-    app.sounds.push("error");
-    return;
-  }
-  if (!shop.picks.length) shop.picks = runs.offerRemoval(run);
-  app.modal = "remove";
-}
-
-export function remove(app: App, id: number) {
-  const { run, shop } = app.saved;
-  if (!run || !shop || !runs.removeTile(run, id)) return;
-  run.coins -= runs.REMOVE_PRICE;
-  shop.removed = true;
-  app.modal = "";
-  app.sounds.push("coin");
-}
-
-export function leave(app: App) {
-  moveOn(app);
-}
-
-export function rest(app: App) {
-  const run = app.saved.run!;
-  runs.heal(run, runs.restAmount(run));
-  app.sounds.push("win");
-  moveOn(app);
-}
-
-export function forge(app: App, index: number) {
-  const { run, camp } = app.saved;
-  const option = camp?.forge[index];
-  if (!run || !option) return;
-  runs.enchantTile(run, option.id, option.enchant);
-  app.sounds.push("big");
-  moveOn(app);
-}
-
-export function choose(app: App, index: number) {
-  const { run, event } = app.saved;
-  if (!run || !event || event.choice !== null) return;
-  const choice = events.find((e) => e.id === event.id)!.choices[index];
-  if (!runs.canChoose(run, choice)) {
-    app.sounds.push("error");
-    return;
-  }
-  const out = runs.resolve(run, choice);
-  discover(app);
-  event.choice = index;
-  const lang = run.lang;
-  event.outcome = say(lang, choice.result);
-  if (out.coins) event.outcome += " +" + out.coins + (lang === "nl" ? " munten." : " coins.");
-  if (out.warmth) event.outcome += " " + out.warmth + (lang === "nl" ? " warmte." : " warmth.");
-  if (out.id)
-    event.outcome +=
-      " " + say(lang, choice.gain === "charm" ? charm(out.id).name : supply(out.id).name) + ".";
-  app.sounds.push("coin");
+  go(app, "path");
 }
 
 export function abandon(app: App) {

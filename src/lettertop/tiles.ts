@@ -1,12 +1,9 @@
 import type { Lang } from "./words";
 
-export type Enchant = "gold" | "flame" | "frost" | "heart" | "echo" | "sharp";
-
 export interface Tile {
   id: number;
   /** Upper case letter, or "?" for a blank. */
   letter: string;
-  enchant?: Enchant;
 }
 
 // Per language: letter, how many in a full bag, and its value.
@@ -15,7 +12,7 @@ const table: Record<Lang, string> = {
   en: "A9:1 B2:3 C2:3 D4:2 E12:1 F2:4 G3:2 H2:4 I9:1 J1:8 K1:5 L4:1 M2:3 N6:1 O8:1 P2:3 Q1:10 R6:1 S4:1 T6:1 U4:1 V2:4 W2:4 X1:8 Y2:4 Z1:10 ?2:0",
 };
 
-// The smaller bag every climb starts with; the player reshapes it on the way up.
+// A smaller, friendlier bag for the climb.
 const starter: Record<Lang, string> = {
   nl: "A5 B1 D3 E10 F1 G2 H1 I3 J1 K2 L2 M2 N6 O4 P2 R4 S4 T4 U2 V1 W1 Z1 ?1",
   en: "A5 B1 C1 D2 E8 F1 G2 H1 I5 K1 L3 M2 N4 O4 P2 R4 S4 T4 U2 V1 W1 Y1 ?1",
@@ -33,8 +30,7 @@ for (const lang of ["nl", "en"] as const)
 
 export function letterValue(lang: Lang, tile: Tile): number {
   // A blank scores nothing, whatever letter it stands for.
-  const base = tile.letter === "?" ? 0 : values[lang][tile.letter];
-  return tile.enchant === "sharp" ? base + 3 : base;
+  return tile.letter === "?" ? 0 : values[lang][tile.letter];
 }
 
 export function valueOf(lang: Lang, letter: string): number {

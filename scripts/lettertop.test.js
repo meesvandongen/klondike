@@ -4,7 +4,7 @@ import words from "../desktop/output/words.json";
 import { decode, isWord } from "../src/lettertop/words";
 import { analyse, emptyBoard, premiumAt, CENTER, SIZE } from "../src/lettertop/board";
 import { findMoves } from "../src/lettertop/ai";
-import { charms, foes, events } from "../src/lettertop/content";
+import { charms, foes } from "../src/lettertop/content";
 import * as duels from "../src/lettertop/duel";
 import * as runs from "../src/lettertop/run";
 import * as game from "../src/lettertop/game";
@@ -25,7 +25,7 @@ const duelApp = (lang) => {
   const a = app(lang);
   game.begin(a, "climb");
   game.enterRegion(a);
-  game.walk(a, 0);
+  game.fight(a);
   return a;
 };
 // Tap whatever button or label shows this text.
@@ -98,19 +98,38 @@ void test("charms add before they multiply", () => {
   assert.equal(double.total, Math.round(base * 1.5));
 });
 
-void test("every region's map is connected and ends at its boss", () => {
-  for (let seed = 1; seed <= 200; seed++) {
+void test("the climb is nine duels, each region ending at its boss", () => {
+  for (let seed = 1; seed <= 50; seed++) {
     const run = runs.newRun({ seed, lang: "nl", difficulty: "medium" });
-    assert.equal(run.map.length, runs.FLOORS);
-    run.map.slice(0, -1).forEach((floor, f) => {
-      floor.forEach((node) => assert.ok(node.to.length && node.to.every((j) => run.map[f + 1][j])));
-      run.map[f + 1].forEach((_, j) => assert.ok(floor.some((n) => n.to.includes(j))));
-    });
-    assert.deepEqual(
-      run.map.at(-1).map((n) => n.kind),
-      ["boss"],
-    );
+    const met = [];
+    do {
+      met.push(runs.foeFor(run).index);
+      if (!runs.advance(run)) continue;
+    } while (run.region < runs.REGIONS);
+    assert.equal(met.length, 9);
+    for (const region of [0, 1, 2]) {
+      const [a, b, boss] = met.slice(region * 3, region * 3 + 3);
+      assert.equal(boss, 4);
+      assert.ok(a !== b && a < 4 && b < 4);
+    }
   }
+});
+
+void test("a win offers two charms and cocoa, or three charms when warm", () => {
+  const run = runs.newRun({ seed: 1, lang: "nl", difficulty: "medium" });
+  assert.deepEqual(runs.winDuel(run).gifts.map((g) => g.kind), ["charm", "charm", "charm"]);
+  run.warmth = 40;
+  const { gifts } = runs.winDuel(run);
+  assert.deepEqual(gifts.map((g) => g.kind), ["charm", "charm", "cocoa"]);
+  runs.takeGift(run, gifts[2]);
+  assert.equal(run.warmth, 75);
+  // Only a boss warms you without being asked.
+  runs.advance(run);
+  runs.advance(run);
+  assert.equal(run.warmth, 75);
+  const reward = runs.winDuel(run);
+  assert.equal(run.warmth, run.maxWarmth);
+  assert.equal(reward.gifts.length, 3);
 });
 
 void test("a daily climb is the same mountain and the same letters for everyone", () => {
@@ -118,18 +137,19 @@ void test("a daily climb is the same mountain and the same letters for everyone"
     const a = app();
     game.begin(a, "daily");
     game.enterRegion(a);
-    game.walk(a, 0);
+    game.fight(a);
     game.pass(a);
     game.foeMove(a);
-    return [a.saved.run.map, a.saved.duel.rack, a.saved.duel.board];
+    return [a.saved.run.route, a.saved.duel.rack, a.saved.duel.board];
   };
   assert.deepEqual(start(), start());
 });
 
 void test("a climb survives saving, reloading and finishing a duel", () => {
   const a = duelApp();
-  game.useSupply(a, 0);
+  game.hint(a);
   assert.ok(a.pending.length > 1);
+  assert.equal(a.saved.run.hints, 2);
   game.play(a);
   assert.equal(a.saved.run.words, 1);
   const again = game.newApp(game.restore(JSON.parse(JSON.stringify(a.saved))), (l) => dicts[l], 1);
@@ -140,17 +160,47 @@ void test("a climb survives saving, reloading and finishing a duel", () => {
     game.foeMove(again);
     assert.ok(again.saved.run.warmth < warmth);
     again.saved.duel.foe.hp = 1;
-    game.useSupply(again, 0);
-    // The supply is spent, so type the best word instead.
-    const move = duels.insight(again.saved.duel, dicts.nl, again.saved.run);
-    again.pending = move.placements;
+    game.hint(again);
     game.play(again);
   }
   game.settle(again);
   assert.equal(again.screen, "reward");
   game.takeReward(again, 0);
-  assert.equal(again.screen, "map");
+  assert.equal(again.screen, "path");
   assert.equal(again.saved.duel, null);
+});
+
+void test("a climb saved under the old rules is dropped, but not the profile", () => {
+  const saved = game.restore({
+    version: 1,
+    lang: "en",
+    difficulty: "hard",
+    run: { region: 1 },
+    duel: {},
+    stage: "shop",
+    stats: { summits: 2 },
+    found: ["twins", "compass"],
+  });
+  assert.equal(saved.run, null);
+  assert.equal(saved.stage, "title");
+  assert.equal(saved.lang, "en");
+  assert.equal(saved.stats.summits, 2);
+  assert.deepEqual(saved.found, ["twins"]);
+});
+
+void test("nine wins reach the summit", () => {
+  const a = duelApp();
+  for (let win = 1; ; win++) {
+    a.saved.duel.foe.hp = 1;
+    game.hint(a);
+    a.saved.run.hints = 3;
+    game.play(a);
+    game.settle(a);
+    if (a.screen === "victory") return assert.equal(win, 9);
+    game.takeReward(a, 0);
+    if (a.screen === "story") game.enterRegion(a);
+    game.fight(a);
+  }
 });
 
 void test("typing, dragging and recalling move tiles between rack and board", () => {
@@ -234,7 +284,7 @@ void test("every screen draws in both languages", () => {
   for (const lang of ["nl", "en"]) {
     const a = duelApp(lang);
     const { run } = a.saved;
-    run.charms = charms.slice(0, 8).map((c) => c.id);
+    run.charms = charms.map((c) => c.id);
     const show = (screen) => {
       a.screen = screen;
       const { scene, actions } = view(a, Date.now());
@@ -244,19 +294,15 @@ void test("every screen draws in both languages", () => {
         assert.ok(layer.id == null || actions[layer.id], screen);
       }
     };
-    for (const modal of ["", "menu", "bag", "abandon", "overwrite"]) {
+    for (const modal of ["", "menu", "abandon", "overwrite"]) {
       a.modal = modal;
       show("duel");
     }
     a.modal = "";
-    a.saved.reward = runs.winDuel(run, "elite");
-    a.saved.shop = runs.openShop(run);
-    a.saved.camp = runs.openCamp(run);
-    for (const event of events) {
-      a.saved.event = { id: event.id, choice: null, outcome: "" };
-      show("event");
-    }
-    for (const screen of "title help stats collection story map reward shop camp victory defeat".split(" "))
+    run.charms = charms.slice(0, 9).map((c) => c.id);
+    run.warmth = 10;
+    a.saved.reward = runs.winDuel(run);
+    for (const screen of "title help stats collection story path reward victory defeat".split(" "))
       show(screen);
     for (const [region, list] of foes.entries())
       for (const index of list.keys()) {
@@ -284,9 +330,7 @@ void test("hovering lifts a button and then explains it, using art that exists",
 
 void test("every picture on every screen has a file", () => {
   const a = duelApp("nl");
-  a.saved.run.supplies = ["insight"];
   a.saved.run.charms = ["breath"];
-  a.saved.duel.rack[0].enchant = "flame";
   const missing = new Set();
   const check = () => {
     const { scene } = view(a, Date.now());
@@ -300,23 +344,17 @@ void test("every picture on every screen has a file", () => {
     pointAt(a, null);
   };
   check();
-  for (const [screen, state] of Object.entries({
-    map: {},
-    shop: { shop: runs.openShop(a.saved.run) },
-    camp: { camp: runs.openCamp(a.saved.run) },
-    reward: { reward: runs.winDuel(a.saved.run, "elite") },
-    story: {},
-    victory: {},
-    defeat: {},
-    collection: {},
-  })) {
-    Object.assign(a.saved, state);
+  a.saved.run.warmth = 10;
+  a.saved.reward = runs.winDuel(a.saved.run);
+  // Every charm's picture shows up in the collection once found.
+  a.saved.found = charms.map((c) => c.id);
+  for (const screen of "path reward story victory defeat collection".split(" ")) {
     a.screen = screen;
     check();
   }
-  a.screen = "event";
-  for (const event of events) {
-    a.saved.event = { id: event.id, choice: null, outcome: "" };
+  a.screen = "path";
+  for (const region of [1, 2]) {
+    a.saved.run.region = region;
     check();
   }
   assert.deepEqual([...missing], []);

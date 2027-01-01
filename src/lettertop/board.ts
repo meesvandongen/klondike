@@ -60,8 +60,6 @@ export interface Analysis {
 }
 
 export interface ScoreRules {
-  /** Extra multiplier steps on every premium square. */
-  premiumBonus?: number;
   /** Letters that score nothing. */
   silent?: (letter: string) => boolean;
   /** Premium squares that have frozen over. */
@@ -146,12 +144,10 @@ export function analyse(
       if (p) {
         fresh.push(cell);
         const premium = rules.frozen ? "" : premiumAt(cell);
-        const bonus = rules.premiumBonus ?? 0;
-        if (premium === "DL") value *= 2 + bonus;
-        if (premium === "TL") value *= 3 + bonus;
-        if (premium === "DW" || premium === "ST") multiplier *= 2 + bonus;
-        if (premium === "TW") multiplier *= 3 + bonus;
-        if (tile.enchant === "echo") multiplier *= 2;
+        if (premium === "DL") value *= 2;
+        if (premium === "TL") value *= 3;
+        if (premium === "DW" || premium === "ST") multiplier *= 2;
+        if (premium === "TW") multiplier *= 3;
       }
       sum += value;
     }

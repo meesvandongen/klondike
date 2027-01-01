@@ -138,7 +138,7 @@ export function findMoves(
     const tried = new Set<string>();
     for (let r = 0; r < rack.length; r++) {
       const tile = rack[r];
-      const kind = tile.letter + (tile.enchant ?? "");
+      const kind = tile.letter;
       if (used[r] || tried.has(kind)) continue;
       tried.add(kind);
       used[r] = true;
@@ -193,7 +193,7 @@ function leave(rack: Tile[], move: Move, lang: Lang): number {
     if ("AEIOU".includes(tile.letter)) vowels++;
     if (seen.has(tile.letter)) value -= 2;
     seen.add(tile.letter);
-    if (valueOf(lang, tile.letter) >= 5 && !tile.enchant) value -= 2;
+    if (valueOf(lang, tile.letter) >= 5) value -= 2;
   }
   return value - Math.abs(vowels - count * 0.45) * 1.5;
 }

@@ -10,7 +10,7 @@ import { int, shuffle, type Rng } from "./rng";
 export const RACK = 7;
 
 export interface Bonus {
-  /** A charm, tile or supply id. */
+  /** A charm id, or "bingo". */
   source: string;
   text: string;
 }
@@ -39,20 +39,16 @@ export interface Duel {
   turn: number;
   swaps: number;
   scoreless: number;
-  frost: boolean;
-  spark: boolean;
-  roped: boolean;
   /** A rack tile the Ice King has frozen. */
   iced: number | null;
   last: LastPlay | null;
-  note: "" | "avalanche" | "roped" | "foepass" | "phoenix";
+  note: "" | "avalanche" | "foepass" | "phoenix";
   over: null | "won" | "lost" | "draw";
 }
 
 /** What a climb brings into a duel. */
 export interface Loadout {
   charms: string[];
-  coins: number;
   warmth: number;
   maxWarmth: number;
   bag: Tile[];
@@ -61,9 +57,8 @@ export interface Loadout {
 export const has = (loadout: Loadout | undefined, id: string) => !!loadout?.charms.includes(id);
 export const rackSize = (loadout?: Loadout) => (has(loadout, "pack") ? RACK + 1 : RACK);
 
-export function scoreRules(loadout: Loadout | undefined, boss?: BossRule): ScoreRules {
+export function scoreRules(boss?: BossRule): ScoreRules {
   return {
-    premiumBonus: has(loadout, "map") ? 1 : 0,
     silent: boss === "vowels" ? isVowel : undefined,
     frozen: boss === "ice",
   };
@@ -107,11 +102,8 @@ export function newDuel(options: {
     scores: [0, 0],
     toMove: 0,
     turn: 0,
-    swaps: mode === "classic" ? 99 : has(loadout, "compass") ? 5 : 3,
+    swaps: mode === "classic" ? 99 : 3,
     scoreless: 0,
-    frost: false,
-    spark: false,
-    roped: false,
     iced: null,
     last: null,
     note: "",
@@ -136,7 +128,7 @@ export function preview(
   loadout: Loadout | undefined,
   boss: BossRule | undefined,
 ): Preview {
-  const analysis = analyse(duel.board, placements, dict, duel.lang, scoreRules(loadout, boss));
+  const analysis = analyse(duel.board, placements, dict, duel.lang, scoreRules(boss));
   const bonuses: Bonus[] = [];
   if (analysis.error && analysis.error !== "word")
     return { ...analysis, total: 0, bonuses, blocked: false };
@@ -147,7 +139,6 @@ export function preview(
     placed: placements.map((p) => p.as),
     rackSize: rackSize(loadout),
     turn: duel.turn,
-    coins: loadout?.coins ?? 0,
   };
   let total = analysis.score;
   // All seven (or eight) tiles at once.
@@ -163,21 +154,12 @@ export function preview(
       bonuses.push({ source: c.id, text: "+" + extra });
     }
   }
-  for (const p of placements)
-    if (p.tile.enchant === "flame") {
-      total += 12;
-      bonuses.push({ source: "flame", text: "+12" });
-    }
   for (const c of owned) {
     const factor = c.times?.(ctx) ?? 1;
     if (factor !== 1) {
       total *= factor;
       bonuses.push({ source: c.id, text: "×" + factor });
     }
-  }
-  if (duel.spark) {
-    total *= 2;
-    bonuses.push({ source: "spark", text: "×2" });
   }
   const blocked = boss === "short" && analysis.words[0].word.length < 3;
   return { ...analysis, total: blocked ? 0 : Math.round(total), bonuses, blocked };
@@ -193,7 +175,7 @@ function sweep(duel: Duel) {
   if (fill(duel.board) < 0.45 && duel.scoreless < 3) return;
   for (const tile of duel.board)
     if (tile?.owner === 0)
-      duel.discard.push({ id: tile.id, letter: tile.letter, enchant: tile.enchant });
+      duel.discard.push({ id: tile.id, letter: tile.letter });
   duel.board = emptyBoard();
   duel.scoreless = 0;
   duel.note = "avalanche";
@@ -230,7 +212,6 @@ export function playWord(
   lay(duel, placements, 0);
   duel.note = "";
   duel.scoreless = 0;
-  duel.spark = false;
   duel.iced = null;
   duel.last = {
     who: 0,
@@ -239,13 +220,6 @@ export function playWord(
     bonuses: result.bonuses,
     cells: placements.map((p) => p.cell),
   };
-  if (loadout)
-    for (const p of placements) {
-      if (p.tile.enchant === "gold") loadout.coins += 4;
-      if (p.tile.enchant === "frost") duel.frost = true;
-      if (p.tile.enchant === "heart")
-        loadout.warmth = Math.min(loadout.maxWarmth, loadout.warmth + 8);
-    }
   duel.turn++;
   if (duel.mode === "combat") {
     duel.foe.hp = Math.max(0, duel.foe.hp - result.total);
@@ -311,11 +285,6 @@ export function foeTurn(
   duel.toMove = 0;
   duel.last = null;
   duel.note = "";
-  if (duel.roped) {
-    duel.roped = false;
-    duel.note = "roped";
-    return;
-  }
   // Foes never benefit from the player's charms.
   const rules: ScoreRules = { frozen: boss === "ice" };
   const moves = findMoves(duel.board, duel.foeRack, dict, duel.lang, rules, duel.foe.skill.reach);
@@ -329,10 +298,6 @@ export function foeTurn(
     if (move.placements.length >= RACK) points += 35;
     if (duel.mode === "combat") {
       points = Math.max(1, Math.round(points * duel.foe.power));
-      if (duel.frost) {
-        points = Math.ceil(points / 2);
-        bonuses.push({ source: "frost", text: "÷2" });
-      }
       if (has(loadout, "wool")) {
         points = Math.max(0, points - 4);
         bonuses.push({ source: "wool", text: "-4" });
@@ -347,7 +312,6 @@ export function foeTurn(
         if (!loadout.warmth) duel.over = "lost";
       }
     } else duel.scores[1] += points;
-    duel.frost = false;
     duel.scoreless = 0;
     duel.last = {
       who: 1,
@@ -375,8 +339,8 @@ export function foeTurn(
 }
 
 /** The strongest word the player could play now. */
-export function insight(duel: Duel, dict: Dictionary, loadout?: Loadout, boss?: BossRule) {
+export function insight(duel: Duel, dict: Dictionary, boss?: BossRule) {
   const rack = duel.rack.filter((t) => t.id !== duel.iced);
-  return bestMove(duel.board, rack, dict, duel.lang, scoreRules(loadout, boss));
+  return bestMove(duel.board, rack, dict, duel.lang, scoreRules(boss));
 }
 

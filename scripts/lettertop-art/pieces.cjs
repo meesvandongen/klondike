@@ -15,22 +15,7 @@ const speckle = (x, y, w, h, color, count, opacity) =>
 const finishes = {
   plain: ["#fffbee", "#f1dcae", "#b5874a", "#c9a46a"],
   foe: ["#f4f8fc", "#c3d3e6", "#5f7b9c", "#8da7c4"],
-  gold: ["#fff6b8", "#eab02c", "#96650c", "#c88f1c"],
-  flame: ["#ffe2bd", "#ee7f45", "#9b3418", "#c85a28"],
-  frost: ["#eefdff", "#8ed1ee", "#2f7497", "#5aa9cc"],
-  heart: ["#ffe9ee", "#ee8aa2", "#9d3354", "#c65a77"],
-  echo: ["#f2e8ff", "#b491ec", "#59409a", "#8668c4"],
-  sharp: ["#ecffe9", "#91d394", "#306e43", "#5aa569"],
 };
-const marks = {
-  gold: () => glow(39, 10, 8, "#fff", 0.9) + circle(39, 10, 4.2, volume("#ffd640"), { stroke: "#8a5a06", strokeWidth: 0.9 }),
-  flame: () => shape("M39 2C46 8 45 15 39 17C33 15 31 10 36 5C36 9 40 9 39 2Z", linear(["#ffd45e", "#d93a1c"]), { stroke: "#7c1f0c", strokeWidth: 0.9 }),
-  frost: () => line("M39 3V17M33 6.5L45 13.5M45 6.5L33 13.5M37 4l2 2 2 -2M37 16l2 -2 2 2", "#14597c", 1.4),
-  heart: () => shape("M39 17C32 12 31 7 35 5C37 4 39 6 39 7C39 6 41 4 43 5C47 7 46 12 39 17Z", volume("#e0315a"), { stroke: "#7c1432", strokeWidth: 0.9 }),
-  echo: () => circle(36, 10, 1.8, "#3d2377") + line("M39 6q4 4 0 8M42 3q8 7 0 14", "#3d2377", 1.6),
-  sharp: () => shape("M39 2l6.5 7 -6.5 8 -6.5 -8Z", linear(["#d9ffe0", "#2f9a55"]), { stroke: "#1d5c34", strokeWidth: 0.9 }) + line("M32.5 9h13", "#1d5c34", 0.6),
-};
-
 function tileArt(name) {
   const [top, bottom, edge, vein] = finishes[name];
   const face = roundedPath(2, 1.5, 46, 45.5, 8);
@@ -40,7 +25,7 @@ function tileArt(name) {
   b += clip(face, grain(2, 3, 46, 43, vein, 11, name === "plain" ? 0.5 : 0.32) + speckle(2, 2, 46, 45, vein, 40, 0.6));
   b += rect(3.2, 2.7, 43.6, 43.1, 7, "none", { stroke: linear([["#ffffff", 0, 0.95], ["#ffffff", 0.45, 0], [edge, 1, 0.55]], 0, 0, 1, 1), strokeWidth: 1.8 });
   b += rect(2, 1.5, 46, 45.5, 8, "none", { stroke: dark(edge, 0.25), strokeWidth: 0.9 });
-  return b + (marks[name] ? marks[name]() : "");
+  return b;
 }
 
 // ── The board ───────────────────────────────────────────────────────────────
@@ -168,9 +153,6 @@ module.exports = () => {
         save(name + "_" + part, w, 44, () => group(`translate(${-Number(x)} 0)`, buttonArt(tone, hover)), { scale: 2 });
     }
 
-  save("coin", 22, 22, () =>
-    circle(11, 12, 10, "#00000055") + circle(11, 11, 10, volume("#f4c24a"), { stroke: "#8a5a10", strokeWidth: 1.2 }) +
-    circle(11, 11, 6.8, "none", { stroke: "#fff1b8", strokeWidth: 1.1 }) + star(11, 11, 4.6, "#fff8d6") + circle(7.4, 6.6, 1.6, "#fff", { opacity: 0.8 }), { scale: 3 });
   save("flake", 12, 12, () => glow(6, 6, 6, "#ffffff", 0.95) + circle(6, 6, 1.8, "#fff"), { scale: 2 });
   save("spark", 20, 20, () => glow(10, 10, 10, "#ffe9a8", 0.9) + star(10, 10, 8, "#fffbea"), { scale: 2 });
   save("halo", 100, 100, () => glow(50, 50, 50, "#ffe6a8", 0.85), { scale: 1 });

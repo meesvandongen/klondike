@@ -53,6 +53,7 @@ const regionInk = [
   ["#f6e9c4", "#dcc08a", "#6f8a4e"],
   ["#efe4cc", "#c9b294", "#5a6a78"],
   ["#eaf2f8", "#bcd0e0", "#4a7296"],
+  ["#f3e8f6", "#c9b6e0", "#6a5c9a"],
 ];
 function chart(region) {
   reseed(101 + region);
@@ -77,7 +78,7 @@ function chart(region) {
   for (const [cx, cy] of [[70, 340], [470, 200], [84, 196], [466, 400], [96, 486], [420, 506], [470, 508]])
     art += repeat(6, () => tree(cx + between(-34, 34), cy + between(-20, 20), between(6, 10)));
   if (region === 0) art += line("M540 360C470 380 500 440 420 470S380 520 360 538", "#6aa8c0", 9, { opacity: 0.6 });
-  if (region === 2) art += repeat(26, () => star(random() * w, random() * h, between(3, 7), "#7fb4d8"));
+  if (region >= 2) art += repeat(26, () => star(random() * w, random() * h, between(3, 7), "#7fb4d8"));
   // Compass rose.
   art += group("translate(486 52)", circle(0, 0, 24, "none", { stroke: "#7a5a3c", strokeWidth: 1.4 }) + shape("M0 -32L6 -6 32 0 6 6 0 32 -6 6 -32 0 -6 -6Z", "#7a5a3c") + shape("M0 -32L6 -6 0 0ZM32 0L6 6 0 0ZM0 32L-6 6 0 0ZM-32 0L-6 -6 0 0Z", "#c2412f"));
   b += clip(inner, art + rect(0, 0, w, h, 0, radial([["#5a3a1c", 0.65, 0], ["#5a3a1c", 1, 0.4]], 0.5, 0.5, 0.75)));
@@ -86,7 +87,7 @@ function chart(region) {
 }
 
 module.exports = () => {
-  for (const region of [0, 1, 2]) save("map_" + region, 540, 538, () => chart(region), { scale: 1.4, jpeg: false });
+  for (const region of [0, 1, 2, 3]) save("map_" + region, 540, 538, () => chart(region), { scale: 1.4, jpeg: false });
   // The little climber who marks your place.
   save("climber", 38, 44, () => {
     reseed(5);

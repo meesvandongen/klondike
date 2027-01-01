@@ -22,6 +22,8 @@ opponents; your word score is the damage you deal, and theirs costs warmth.
 
 - **Climb**: twelve duels straight up, four per region, the fourth against a boss
   with its own house rule. Warmth carries over from duel to duel.
+- **Above the clouds**: after the summit you can keep climbing. Five new
+  animals live there, each with a trick, and every stretch is tougher.
 - **Paths**: a painted map of each region, whose trail forks before every duel
   into a gentle and a steep way. Rewards show all the way to the boss; the next
   two opponents show their health and attack.

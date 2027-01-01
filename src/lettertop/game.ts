@@ -34,6 +34,8 @@ export interface Stats {
   bestWord: string;
   bestPoints: number;
   dailyFloor: number;
+  /** The furthest step ever reached, past the summit included. */
+  highest: number;
 }
 
 export interface Saved {
@@ -114,6 +116,7 @@ const emptyStats = (): Stats => ({
   bestWord: "",
   bestPoints: 0,
   dailyFloor: 0,
+  highest: 0,
 });
 
 export function restore(data: unknown): Saved {
@@ -673,8 +676,19 @@ export function settle(app: App) {
   }
 }
 
+/** Keep climbing after the summit: take its reward and go on. */
+export function climbOn(app: App) {
+  const { saved } = app;
+  if (app.screen !== "victory" || !saved.run) return;
+  app.effects = [];
+  saved.reward = runs.winDuel(saved.run);
+  app.sounds.push("coin");
+  go(app, "reward");
+}
+
 function record(app: App) {
   const { run, stats } = app.saved;
+  if (run) stats.highest = Math.max(stats.highest, runs.stageOf(run));
   if (run?.daily) stats.dailyFloor = Math.max(stats.dailyFloor, runs.stageOf(run));
 }
 

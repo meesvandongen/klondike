@@ -23,7 +23,7 @@ const players: Record<string, Skill> = {
   casual: { sharpness: 0.4, reach: 6 },
   good: { sharpness: 0.65, reach: 8 },
 };
-const ruleOf = (run: Run, duel: Duel) => foes[run.region][duel.foe.index].rule;
+const ruleOf = (_run: Run, duel: Duel) => foes[duel.foe.region][duel.foe.index].rule;
 
 // A player picks the word that scores best with the charms they hold.
 function options(run: Run, duel: Duel, skill: Skill) {

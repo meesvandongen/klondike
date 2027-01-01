@@ -75,12 +75,14 @@ export const enchantIds = Object.keys(enchants) as Enchant[];
 
 /** What to call, and draw for, whatever changed a score. */
 export function source(id: string): { name: Text; art: string | null } {
+  if (id === "armor") return { name: ["Dikke huid", "Thick skin"], art: null };
   if (id === "bingo") return { name: ["Alle stenen", "All tiles"], art: null };
   const magic = enchantIds.find((e) => e === id);
   return magic ? { name: enchants[magic].name, art: "tile_" + magic } : { name: charm(id).name, art: "charm_" + id };
 }
 
-export type BossRule = "short" | "vowels" | "ice";
+/** A foe's own trick. The last five only live beyond the summit. */
+export type BossRule = "short" | "vowels" | "ice" | "armor" | "drain" | "thief" | "rage" | "storm";
 
 export interface Foe {
   id: string;
@@ -116,10 +118,19 @@ export const foes: Foe[][] = [
     { id: "lynx", art: "snowlynx", name: ["De Sneeuwlynx", "The Snow Lynx"], greet: ["Stil. De sneeuw luistert.", "Hush. The snow listens."], taunt: ["Je zag me niet.", "You never saw me."] },
     { id: "yeti", name: ["De IJskoning", "The Ice King"], greet: ["Niemand spelt op mijn top!", "Nobody spells on my summit!"], taunt: ["BEVRIES!", "FREEZE!"], rule: "ice", ruleText: ["Premies bevroren; 1 steen zit vast", "Premiums freeze; one tile is stuck"] },
   ],
+  // Above the clouds: met only after the summit.
+  [
+    { id: "mammoth", name: ["Moos de Mammoet", "Moos the Mammoth"], greet: ["Kleine woordjes? Die voel ik niet.", "Little words? I can't feel them."], taunt: ["Stamp!", "Stomp!"], rule: "armor", ruleText: ["Woorden onder 4 letters doen maar half", "Words under 4 letters do half"] },
+    { id: "bat", name: ["Vera de Vleermuis", "Vera the Bat"], greet: ["Jouw warmte smaakt vast heerlijk.", "I bet your warmth tastes lovely."], taunt: ["Mmm, dank je.", "Mmm, thank you."], rule: "drain", ruleText: ["Wat hij je afpakt, krijgt hij erbij", "Heals by the damage it deals"] },
+    { id: "squirrel", name: ["Knabbel de Eekhoorn", "Nibbles the Squirrel"], greet: ["Mooie steentjes heb je daar…", "Nice tiles you've got there…"], taunt: ["Voor de wintervoorraad!", "For the winter stash!"], rule: "thief", ruleText: ["Ruilt elke beurt een steen van je rek", "Swaps one of your tiles every turn"] },
+    { id: "boar", name: ["Everzwijn Ed", "Ed the Boar"], greet: ["Maak het kort, ik word snel kwaad.", "Be quick, I anger easily."], taunt: ["En het wordt nog erger!", "And it only gets worse!"], rule: "rage", ruleText: ["Elke beurt slaat hij 1 harder", "Hits 1 harder every turn"] },
+    { id: "dragon", name: ["De Wolkendraak", "The Cloud Dragon"], greet: ["Boven de top begint mijn rijk.", "Above the summit, my realm begins."], taunt: ["Voel de storm!", "Feel the storm!"], rule: "storm", ruleText: ["Premies bevroren en elke beurt harder", "Premiums freeze, and it hits harder each turn"] },
+  ],
 ];
 
 export const regions: { name: Text; story: Text }[] = [
   { name: ["Het Dal", "The Valley"], story: ["De Lettertop wacht. Onderin het dal fluisteren ze dat wie de juiste woorden kent, de kou kan verslaan.", "Letter Peak awaits. Down in the valley they whisper that whoever knows the right words can beat the cold."] },
   { name: ["De Boomgrens", "The Treeline"], story: ["De bomen worden schaars. Hier tellen alleen sterke woorden, en de dieren spelen om te winnen.", "The trees grow thin. Only strong words count here, and the animals play to win."] },
   { name: ["De IJstop", "The Icy Summit"], story: ["Boven de wolken heerst de IJskoning. Nog één klim, nog één alfabet.", "Above the clouds the Ice King rules. One more climb, one more alphabet."] },
+  { name: ["Boven de Wolken", "Above the Clouds"], story: ["De wolken schuiven open: hier wonen dieren met eigen streken. Elke helling is taaier dan de vorige.", "The clouds part: the animals up here have tricks of their own. Every slope is tougher than the last."] },
 ];

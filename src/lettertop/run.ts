@@ -126,11 +126,21 @@ export const isBoss = (run: Run) => run.step === STEPS - 1;
 /** 1 to 9, for showing progress. */
 export const stageOf = (run: Run) => run.region * STEPS + run.step + 1;
 
+/** Past the summit the climb goes on without end. */
+export const beyond = (run: Run) => Math.max(0, run.region - REGIONS + 1);
+/** Which landscape and foes: past the summit, those above the clouds. */
+export const themeOf = (run: Run) => Math.min(run.region, REGIONS);
+/** What each stretch past the summit adds to a foe's health and attacks. */
+const HIGHER = { health: 0.15, power: 0.07 };
+
 /** How much more a foe on a steep path can take, and hits. */
 const STEEP = { health: 1.2, power: 1.1 };
 
 export function foeFor(run: Run, route = run.routes[run.chosen]): Duel["foe"] {
-  const { region, step, difficulty } = run;
+  const { step, difficulty } = run;
+  // Beyond the summit the foes think no harder: they only last and hit longer.
+  const region = Math.min(run.region, REGIONS - 1);
+  const higher = beyond(run);
   const steep = route.steep ? 1 : 0;
   const level = difficulty === "easy" ? -1 : difficulty === "hard" ? 1 : 0;
   const health = Math.round(
@@ -140,16 +150,21 @@ export function foeFor(run: Run, route = run.routes[run.chosen]): Duel["foe"] {
       [102, 115, 128, 148],
     ][region][step] *
       (1 + level * 0.1) *
+      (1 + higher * HIGHER.health) *
       (steep ? STEEP.health : 1),
   );
   const boss = isBoss(run) ? 1 : 0;
   const sharpness = [0.2, 0.35, 0.5][region] + boss * 0.08 + level * 0.12 + steep * 0.08;
   return {
-    region,
+    region: themeOf(run),
     index: route.foe,
     hp: health,
     maxHp: health,
-    power: [0.38, 0.42, 0.55][region] * [0.74, 1, 1.05][level + 1] * (steep ? STEEP.power : 1),
+    power:
+      [0.38, 0.42, 0.55][region] *
+      [0.74, 1, 1.05][level + 1] *
+      (1 + higher * HIGHER.power) *
+      (steep ? STEEP.power : 1),
     skill: {
       sharpness: Math.max(0.05, Math.min(1, sharpness)),
       reach: Math.max(4, Math.min(11, [5, 6, 7][region] + boss + level)),
@@ -159,7 +174,7 @@ export function foeFor(run: Run, route = run.routes[run.chosen]): Duel["foe"] {
 
 // Points a foe's word is worth before its power, by region (measured by
 // scripts/balance.ts), so a path can say roughly what it will cost.
-const TYPICAL = [11, 12.5, 12.5];
+const TYPICAL = [11, 12.5, 12.5, 12.5];
 export const attackOf = (foe: Duel["foe"]) => Math.round(foe.power * TYPICAL[foe.region]);
 
 export function startDuel(run: Run, choice = 0): Duel {
@@ -213,12 +228,14 @@ export function winDuel(run: Run): Reward {
   // Beating a boss warms you right through.
   if (isBoss(run)) run.warmth = run.maxWarmth;
   const charmGifts = (odds: number[]): Gift[] => offerCharms(run, 3, odds).map((id) => ({ kind: "charm", id }));
-  const gifts: Gift[] =
+  let gifts: Gift[] =
     route.reward === "workshop"
       ? [{ kind: "remove" }, { kind: "double" }, { kind: "keep" }]
       : route.reward === "tiles"
         ? offerTiles(run)
         : charmGifts(route.reward === "strong" ? ODDS.boss : ODDS.way);
+  // High enough up, you may own every charm there is.
+  if (!gifts.length) gifts = offerTiles(run);
   if (run.warmth < run.maxWarmth) gifts.push({ kind: "cocoa" });
   return { gifts };
 }
@@ -274,9 +291,7 @@ export function advance(run: Run): boolean {
     run.region++;
     run.hints = HINTS + (run.charms.includes("compass") ? 1 : 0);
   }
-  if (run.region < REGIONS) {
-    if (higher) planRegion(run);
-    openRoutes(run);
-  }
+  if (higher) planRegion(run);
+  openRoutes(run);
   return higher;
 }

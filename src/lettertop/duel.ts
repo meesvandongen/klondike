@@ -59,10 +59,12 @@ export interface Loadout {
 export const has = (loadout: Loadout | undefined, id: string) => !!loadout?.charms.includes(id);
 export const rackSize = (loadout?: Loadout) => (has(loadout, "pack") ? RACK + 1 : RACK);
 
+const freezes = (boss?: BossRule) => boss === "ice" || boss === "storm";
+
 export function scoreRules(boss?: BossRule): ScoreRules {
   return {
     silent: boss === "vowels" ? isVowel : undefined,
-    frozen: boss === "ice",
+    frozen: freezes(boss),
   };
 }
 
@@ -173,6 +175,10 @@ export function preview(
   if (placements.some((p) => p.tile.enchant === "echo")) {
     total *= 2;
     bonuses.push({ source: "echo", text: "×2" });
+  }
+  if (boss === "armor" && analysis.words[0].word.length < 4) {
+    total /= 2;
+    bonuses.push({ source: "armor", text: "½" });
   }
   const blocked = boss === "short" && analysis.words[0].word.length < 3;
   return { ...analysis, total: blocked ? 0 : Math.round(total), bonuses, blocked };
@@ -312,7 +318,7 @@ export function foeTurn(
   duel.last = null;
   duel.note = "";
   // Foes never benefit from the player's charms.
-  const rules: ScoreRules = { frozen: boss === "ice" };
+  const rules: ScoreRules = { frozen: freezes(boss) };
   const moves = findMoves(duel.board, duel.foeRack, dict, duel.lang, rules, duel.foe.skill.reach);
   const move = chooseMove(moves, duel.foeRack, duel.lang, duel.foe.skill, rng);
   if (move) {
@@ -324,6 +330,8 @@ export function foeTurn(
     if (move.placements.length >= RACK) points += 35;
     if (duel.mode === "combat") {
       points = Math.max(1, Math.round(points * duel.foe.power));
+      // Its temper grows by one every turn, up to a limit.
+      if (boss === "rage" || boss === "storm") points += Math.min(8, Math.floor(duel.turn / 2));
       if (duel.chilled) {
         points = Math.ceil(points / 2);
         bonuses.push({ source: "frost", text: "½" });
@@ -336,6 +344,7 @@ export function foeTurn(
         points = Math.max(0, points - 1);
         bonuses.push({ source: "mittens", text: "-1" });
       }
+      if (boss === "drain") duel.foe.hp = Math.min(duel.foe.maxHp, duel.foe.hp + points);
       if (loadout) {
         loadout.warmth = Math.max(0, loadout.warmth - points);
         if (!loadout.warmth && has(loadout, "phoenix")) {
@@ -368,7 +377,9 @@ export function foeTurn(
     }
   }
   duel.chilled = false;
-  if (boss === "ice" && duel.rack.length) duel.iced = duel.rack[int(rng, duel.rack.length)].id;
+  if (boss === "thief" && duel.rack.length && !duel.over)
+    replace(duel, new Set([duel.rack[int(rng, duel.rack.length)].id]), rng, loadout);
+  if (freezes(boss) && duel.rack.length) duel.iced = duel.rack[int(rng, duel.rack.length)].id;
   sweep(duel);
   checkClassic(duel);
 }

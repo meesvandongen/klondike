@@ -203,6 +203,70 @@ const animals = {
       circle(0, -66, 5, "#ff6a8a") + circle(-20, -62, 3, "#fff") + circle(20, -62, 3, "#fff");
   },
 };
+Object.assign(animals, {
+  mammoth: (m) => {
+    const fur = "#8a5a3c", pale = "#c99a74";
+    return torso("#6d4630", pale, { width: 88 }) +
+      mirror(round(56, -6, 22, 30, fur) + oval(56, -4, 11, 18, volume("#d59a8a", 0.5))) +
+      blob("M-46 -2Q-52 -62 0 -66Q52 -62 46 -2Q40 30 0 34Q-40 30 -46 -2Z", fur) +
+      tufts([[-16, -62, 14], [0, -66, 0], [16, -62, -14]], pale) +
+      eyes(-18, 20, 9, "#4a2a10", m) + browsFor(m, -33, 20, 5, "#4a2a18") +
+      // Trunk and tusks.
+      blob("M-13 -2Q-16 40 -6 62Q4 84 26 70Q30 60 20 58Q10 70 8 52Q14 24 13 -2Z", fur) +
+      line("M-10 18h20M-9 32h19M-5 46h14", dark(fur, 0.35), 2) +
+      mirror(shape("M18 16Q30 58 60 44Q66 34 56 32Q40 44 32 12Z", volume("#fff4da"), outline("#c9b48a"))) +
+      (m === "gloat" ? shape("M-24 24Q-18 34 -14 22Z", "#7a2338") : "");
+  },
+  bat: (m) => {
+    const fur = "#5c4a7c", pale = "#c8b4e0";
+    return mirror(blob("M26 30Q60 -10 96 6Q82 18 90 34Q72 32 70 52Q54 40 42 58Z", "#43345e") + line("M30 32L92 8M34 40L88 34M38 46L68 52", "#7a68a0", 2)) +
+      torso("#4a3a68", pale, { width: 56 }) +
+      mirror(blob("M12 -34L40 -92Q66 -50 46 -12Z", fur) + shape("M25 -38L40 -72Q52 -46 40 -26Z", "#d98aa8")) +
+      blob("M-48 -2Q-48 -46 0 -46Q48 -46 48 -2Q46 36 0 44Q-46 36 -48 -2Z", fur) +
+      oval(0, 18, 26, 20, volume(pale, 0.5)) +
+      blush(10, 32, m) + eyes(-12, 19, 11.5, "#c0304a", m) + browsFor(m, -29, 19, 5, "#221a38") +
+      nose(8, "#8a4a6a", 0.8) + mouth(24, 17, m, { fangs: true });
+  },
+  squirrel: (m) => {
+    const fur = "#c4602c", pale = "#ffe7c6";
+    return blob("M30 90Q104 84 92 10Q86 -50 44 -52Q78 -26 60 6Q40 40 22 64Z", "#d97a3a") + line("M44 70Q82 48 76 6Q72 -24 56 -36", "#ffd0a0", 5, { opacity: 0.7 }) +
+      torso(fur, pale, { width: 54 }) +
+      mirror(blob("M20 -36L38 -72Q52 -48 42 -20Z", fur) + line("M38 -72q2 -12 -4 -20M38 -72q10 -8 10 -18", "#7a3414", 3.5)) +
+      blob("M-48 4Q-50 -46 0 -48Q50 -46 48 4Q56 40 0 44Q-56 40 -48 4Z", fur) +
+      mirror(round(22, 20, 22, 17, pale)) + mirror(shape("M8 -30Q26 -40 38 -20Q20 -20 8 -8Z", volume(pale, 0.5))) +
+      eyes(-10, 20, 11.5, "#3a2410", m) + browsFor(m, -28, 20, 3, "#6a2c10") +
+      nose(9, "#4a2418", 0.8) + mouth(22, 14, m, { teeth: true }) + whiskers(16, "#7a3414") +
+      // An acorn it will not share.
+      oval(-26, 66, 14, 17, volume("#d9a24a"), outline("#8a5a10")) + blob("M-44 58Q-26 36 -8 58Q-26 66 -44 58Z", "#7a4a24");
+  },
+  boar: (m) => {
+    const fur = "#6a4a42", snout = "#d58f86";
+    return torso("#523832", "#8a655a", { width: 86 }) +
+      mirror(blob("M24 -36L62 -66Q62 -28 46 -14Z", fur) + shape("M34 -36L54 -53Q53 -34 46 -25Z", snout)) +
+      blob("M-56 -6Q-52 -54 0 -56Q52 -54 56 -6Q52 36 24 46Q0 54 -24 46Q-52 36 -56 -6Z", fur) +
+      // A bristling mane.
+      tufts([[-22, -52, 24], [-8, -58, 8], [8, -58, -8], [22, -52, -24]], "#2e1e1c") +
+      eyes(-16, 24, 8.5, "#b8301a", m) + browsFor(m, -28, 24, 8, "#1f1210") +
+      oval(0, 20, 27, 20, volume(snout, 0.8), outline(snout)) + mirror(oval(9, 19, 4.5, 7, "#5a2a28")) +
+      mirror(shape("M24 36Q46 34 44 10Q36 26 22 26Z", volume("#fff4da"), outline("#c9b48a"))) +
+      mouth(46, 14, m);
+  },
+  dragon: (m) => {
+    const scale = "#4fa6a8", belly = "#f1e2a8", horn = "#ffd886";
+    return mirror(blob("M30 44Q56 -6 96 0Q84 14 90 30Q74 28 72 48Q58 36 48 62Z", "#2f6f86")) +
+      torso(dark(scale, 0.15), belly, { width: 76 }) +
+      line("M-16 66h32M-18 80h36M-18 94h36", dark(belly, 0.3), 2.4) +
+      mirror(shape("M18 -38Q30 -86 62 -90Q46 -70 46 -30Z", volume(horn), outline("#b98a34"))) +
+      mirror(blob("M44 -12L80 -24Q72 -8 78 4L46 8Z", "#2f6f86")) +
+      blob("M-50 -12Q-44 -54 0 -54Q44 -54 50 -12Q46 14 34 22Q40 50 0 54Q-40 50 -34 22Q-46 14 -50 -12Z", scale) +
+      tufts([[0, -54, 0], [-14, -50, 16], [14, -50, -16]], horn) +
+      oval(0, 27, 31, 22, volume(light(scale, 0.25), 0.7), outline(scale)) + mirror(oval(11, 18, 4, 5, "#123c40")) +
+      eyes(-14, 23, 11, "#e0a012", m) + browsFor(m, -31, 23, 7, "#163c40") +
+      mouth(36, 20, m, { fangs: true }) +
+      // Little clouds it breathes.
+      mirror(soft(oval(52, 40, 16, 9, "#ffffff", { opacity: 0.8 }) + oval(64, 34, 10, 7, "#ffffff", { opacity: 0.7 }), 1.5));
+  },
+});
 animals.greywolf = (m) => animals.wolf(m, "#5f6678", "#cfd3dc", "#d05a30") + line("M20 -34l14 30", "#e8c0b0", 3.4);
 animals.stormeagle = (m) => animals.eagle(m, "#2f3a5c", "#c9d4ea", "#2a7fd0") + line("M52 -70l-14 24h12l-16 28", "#ffe36a", 5);
 animals.snowlynx = (m) => animals.lynx(m, "#d6e0ea", "#fbfdff", "#1f7fc0", "#7d8ba6");
@@ -211,8 +275,9 @@ const backs = {
   marmot: ["#a5d6c8", "#3c6d74"], hare: ["#c4ddf2", "#54789c"], fox: ["#f7cf8e", "#9c5a48"], badger: ["#9ca6c0", "#3b3f5e"], ibex: ["#ecd69c", "#75603f"],
   raven: ["#c6b4ea", "#493d72"], lynx: ["#b0dcd4", "#3a5d70"], wolf: ["#b6cce6", "#344a6e"], eagle: ["#cdeafb", "#4b7fae"], owl: ["#f0ca98", "#6b4a3c"],
   bear: ["#dab08a", "#5d3b34"], greywolf: ["#8a93b8", "#25294a"], stormeagle: ["#7f8fc4", "#1d2650"], snowlynx: ["#a8d8ee", "#2a4f80"], yeti: ["#8fd0ee", "#173a63"],
+  mammoth: ["#d8c8ee", "#54487e"], bat: ["#f0b6c8", "#4a2a5c"], squirrel: ["#c4e0a8", "#4a6a4a"], boar: ["#f2c49a", "#6a3430"], dragon: ["#c8d4ff", "#33306a"],
 };
-const bosses = ["ibex", "owl", "yeti"];
+const bosses = ["ibex", "owl", "yeti", "dragon"];
 
 function medallion(name, mood) {
   reseed(name.length * 97 + 5);

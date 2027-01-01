@@ -514,7 +514,7 @@ void test("every picture on every screen has a file", () => {
 });
 
 void test("the workbench throws out up to three tiles", () => {
-  const a = game.newApp(game.restore(null), () => dict, 4);
+  const a = game.newApp(game.restore(null), () => dicts.nl, 4);
   game.begin(a, "climb", true);
   game.enterRegion(a);
   a.saved.reward = { gifts: [{ kind: "remove" }, { kind: "double" }, { kind: "keep" }] };
@@ -529,4 +529,62 @@ void test("the workbench throws out up to three tiles", () => {
   game.pickTile(a, a.saved.run.bag[0].id);
   assert.equal(a.saved.run.bag.length, size - 3);
   assert.equal(a.saved.reward, null);
+});
+
+void test("the climb goes on past the summit, harder in health and damage only", () => {
+  const run = runs.newRun({ seed: 6, lang: "nl", difficulty: "medium" });
+  run.region = runs.REGIONS - 1;
+  run.step = runs.STEPS - 1;
+  const route = { foe: 0, steep: false, reward: "charm" };
+  const summit = runs.foeFor(run, route);
+  runs.advance(run);
+  assert.equal(runs.beyond(run), 1);
+  assert.equal(run.routes.length, 2);
+  run.step = runs.STEPS - 1;
+  const above = runs.foeFor(run, route);
+  assert.ok(above.maxHp > summit.maxHp && above.power > summit.power);
+  assert.deepEqual(above.skill, summit.skill);
+  // New animals live up there.
+  assert.equal(above.region, runs.REGIONS);
+  // Owning every charm still leaves something to choose.
+  run.charms = charms.map((c) => c.id);
+  run.routes = [{ foe: 4, steep: false, reward: "strong" }];
+  run.chosen = 0;
+  assert.ok(runs.winDuel(run).gifts.some((g) => g.kind === "tile"));
+});
+
+void test("keep climbing takes the summit's reward and carries on", () => {
+  const a = game.newApp(game.restore(null), () => dicts.nl, 8);
+  game.begin(a, "climb", true);
+  const run = a.saved.run;
+  run.region = runs.REGIONS - 1;
+  run.step = runs.STEPS - 1;
+  a.screen = "victory";
+  game.climbOn(a);
+  assert.equal(a.screen, "reward");
+  takeFirst(a);
+  assert.equal(a.screen, "story");
+  assert.equal(a.saved.run.region, runs.REGIONS);
+});
+
+void test("the animals above the clouds each have a trick", () => {
+  assert.equal(foes[runs.REGIONS].length, 5);
+  assert.ok(foes[runs.REGIONS].every((foe) => foe.rule && foe.ruleText));
+  const fight = (rule) => {
+    const run = runs.newRun({ seed: 12, lang: "nl", difficulty: "medium" });
+    const duel = runs.startDuel(run);
+    duel.foe.hp = 10;
+    duel.toMove = 1;
+    duel.turn = 9;
+    const before = [...duel.rack.map((t) => t.id)];
+    duels.foeTurn(duel, dicts.nl, run.rng, run, rule);
+    return { run, duel, before };
+  };
+  const plain = fight(undefined);
+  const hurt = (f) => f.run.maxWarmth - f.run.warmth;
+  assert.ok(hurt(plain) > 0);
+  assert.equal(hurt(fight("rage")), hurt(plain) + 4);
+  assert.equal(fight("drain").duel.foe.hp, 10 + hurt(plain));
+  const robbed = fight("thief");
+  assert.equal(robbed.duel.rack.filter((t) => !robbed.before.includes(t.id)).length, 1);
 });

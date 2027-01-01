@@ -133,6 +133,8 @@ export const themeOf = (run: Run) => Math.min(run.region, REGIONS);
 /** What each stretch past the summit adds to a foe's health and attacks. */
 const HIGHER = { health: 0.15, power: 0.07 };
 
+/** Extra health by region, making up for what your rewards add by then. */
+const STURDY = [1, 1.1, 1.22];
 /** How much more a foe on a steep path can take, and hits. */
 const STEEP = { health: 1.2, power: 1.1 };
 
@@ -149,6 +151,7 @@ export function foeFor(run: Run, route = run.routes[run.chosen]): Duel["foe"] {
       [70, 78, 88, 95],
       [102, 115, 128, 148],
     ][region][step] *
+      STURDY[region] *
       (1 + level * 0.1) *
       (1 + higher * HIGHER.health) *
       (steep ? STEEP.health : 1),

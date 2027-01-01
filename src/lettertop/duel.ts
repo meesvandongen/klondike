@@ -211,6 +211,16 @@ function checkClassic(duel: Duel) {
   else if (duel.scoreless >= 4) endClassic(duel, null);
 }
 
+/** Take tiles off the rack and refill it, leaving every other tile where it was. */
+function replace(duel: Duel, ids: Set<number>, rng: Rng, loadout?: Loadout) {
+  const before = duel.rack;
+  duel.rack = before.filter((t) => !ids.has(t.id));
+  const kept = duel.rack.length;
+  draw(duel, 0, rackSize(loadout), rng);
+  const fresh = duel.rack.slice(kept);
+  duel.rack = [...before.flatMap((t) => (ids.has(t.id) ? fresh.splice(0, 1) : [t])), ...fresh];
+}
+
 /** Apply the player's word. The caller has checked it with `preview`. */
 export function playWord(
   duel: Duel,
@@ -221,7 +231,6 @@ export function playWord(
 ) {
   if (duel.over || duel.toMove !== 0 || result.error) return false;
   const used = new Set(placements.map((p) => p.tile.id));
-  duel.rack = duel.rack.filter((t) => !used.has(t.id));
   lay(duel, placements, 0);
   duel.note = "";
   duel.scoreless = 0;
@@ -243,7 +252,7 @@ export function playWord(
     duel.foe.hp = Math.max(0, duel.foe.hp - result.total);
     if (!duel.foe.hp) duel.over = "won";
   } else duel.scores[0] += result.total;
-  draw(duel, 0, rackSize(loadout), rng);
+  replace(duel, used, rng, loadout);
   duel.toMove = 1;
   checkClassic(duel);
   return true;
@@ -265,13 +274,12 @@ export function passTurn(duel: Duel, rng: Rng, loadout?: Loadout) {
 
 function redraw(duel: Duel, ids: number[], rng: Rng, loadout?: Loadout) {
   const out = duel.rack.filter((t) => ids.includes(t.id));
-  duel.rack = duel.rack.filter((t) => !ids.includes(t.id));
-  draw(duel, 0, rackSize(loadout), rng);
+  replace(duel, new Set(ids), rng, loadout);
   if (duel.mode === "combat") duel.discard.push(...out);
   else {
+    // Only after drawing, so you cannot get the same tiles straight back.
     duel.bag.push(...out);
     shuffle(rng, duel.bag);
-    draw(duel, 0, rackSize(loadout), rng);
   }
 }
 

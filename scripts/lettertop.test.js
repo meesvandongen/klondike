@@ -198,6 +198,26 @@ void test("the workbench and magic tiles change your bag for the climb", () => {
   assert.equal(runs.takeGift(run, { kind: "remove" }, run.bag[0].id), false);
 });
 
+void test("tiles stay put on the rack", () => {
+  const a = duelApp();
+  const { duel, run } = a.saved;
+  const slots = () => duel.rack.map((t) => t.id);
+  const before = slots();
+  const used = across("BOOM").map((p, i) => ({ ...p, tile: duel.rack[[1, 2, 4, 5][i]] }));
+  used.forEach((p, i) => Object.assign(p.tile, { letter: "BOOM"[i] }));
+  duels.playWord(duel, used, duels.preview(duel, used, dicts.nl, run, undefined), run.rng, run);
+  assert.equal(duel.rack.length, before.length);
+  for (const i of [0, 3, 6]) assert.equal(duel.rack[i].id, before[i]);
+  duel.toMove = 0;
+  const held = slots();
+  duels.swapTiles(duel, [held[2]], run.rng, run);
+  assert.deepEqual(slots().filter((_, i) => i !== 2), held.filter((_, i) => i !== 2));
+  // Dragging one tile onto another trades just those two.
+  const now = slots();
+  game.dropOnRack(a, now[0], 5);
+  assert.deepEqual(slots(), [now[5], ...now.slice(1, 5), now[0], now[6]]);
+});
+
 void test("magic tiles do what they say", () => {
   const a = duelApp();
   const { duel, run } = a.saved;

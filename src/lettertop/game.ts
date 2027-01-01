@@ -457,15 +457,18 @@ export function dropOnCell(app: App, id: number, cell: number) {
   place(app, tile, cell);
 }
 
-/** Drag within the rack, or a pending tile back onto it. */
+/** Drag within the rack, or a pending tile back onto it. Two tiles trade places. */
 export function dropOnRack(app: App, id: number, index: number) {
   const duel = app.saved.duel;
   if (!duel) return;
   app.pending = app.pending.filter((p) => p.tile.id !== id);
-  const from = duel.rack.findIndex((t) => t.id === id);
-  if (from < 0) return;
-  const [tile] = duel.rack.splice(from, 1);
-  duel.rack.splice(Math.min(index, duel.rack.length), 0, tile);
+  const rack = duel.rack;
+  const from = rack.findIndex((t) => t.id === id);
+  const to = Math.min(index, rack.length - 1);
+  if (from < 0 || to < 0) return;
+  // A tile still out on the board keeps its own slot.
+  if (app.pending.some((p) => p.tile.id === rack[to].id)) return;
+  [rack[from], rack[to]] = [rack[to], rack[from]];
 }
 
 export function backspace(app: App) {

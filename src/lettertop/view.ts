@@ -540,14 +540,15 @@ function rack(ctx: Ctx, duel: Duel) {
   const top = 532;
   const slots = c.image("rack", left - 18, top - 8, width + 36, 78, c.bind(() => {}));
   slots.ref = { pile: "rack", index: count };
-  const shown = game.rackLeft(app);
+  // Every tile keeps its own slot; one laid on the board leaves a gap.
+  const out = new Set(app.pending.map((p) => p.tile.id));
   for (let i = 0; i < count; i++) {
     const x = left + i * (size + gap);
     // Slots take an id so that every host can drop onto them.
     const slot = c.box(x, top, size, size + 5, { fill: "#00000033", radius: 10 }, c.bind(() => {}));
     slot.ref = { pile: "rack", index: i };
-    const item = shown[i];
-    if (!item) continue;
+    const item = duel.rack[i];
+    if (!item || out.has(item.id)) continue;
     const chosen = app.picked === item.id || app.swapping?.includes(item.id);
     const id = c.bind(() => game.tapRack(app, item.id));
     const y = chosen ? top - 10 : top;

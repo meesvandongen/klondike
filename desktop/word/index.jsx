@@ -8,6 +8,7 @@ import { windowOptions } from "../output/game.json";
 import words from "../output/words.json";
 import art from "../output/art.json";
 import { createInput, primaryButton, tablePoint } from "../input";
+import "../output/fonts.css";
 import "../table.css";
 
 const decoded = {};
@@ -257,7 +258,8 @@ function Table({ app }) {
           return (
             <text
               key={"t" + i}
-              className="layer copy line"
+              // Headings and tile letters get the chunkier face.
+              className={"layer copy line " + (size >= 15 || text.length <= 2 ? "head" : "body")}
               style={{
                 ...style,
                 color,

@@ -1,10 +1,18 @@
 // A small SVG painting kit: soft light, outlines and texture on vector shapes.
-const sharp = require("sharp");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 
 const out = path.join(__dirname, "../../desktop/art/word");
 fs.mkdirSync(out, { recursive: true });
+// Lettering uses the game's own typeface, so point the renderer at it first.
+const fonts = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "lettertop-art-")), "fonts.conf");
+fs.writeFileSync(
+  fonts,
+  `<?xml version="1.0"?><fontconfig><include ignore_missing="yes">/etc/fonts/fonts.conf</include><dir>${out}</dir></fontconfig>`,
+);
+process.env.FONTCONFIG_FILE = fonts;
+const sharp = require("sharp");
 
 let seed = 4211;
 const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -92,7 +100,7 @@ const star = (x, y, r, color) =>
     shape("M0 -1L.2 -.2 1 0 .2 .2 0 1 -.2 .2 -1 0 -.2 -.2Z", color),
   );
 const text = (x, y, value, size, fill, o) =>
-  `<text x="${x}" y="${y}" font-family="DejaVu Serif" font-size="${size}" font-weight="bold" text-anchor="middle" fill="${fill}"${attrs(o)}>${value}</text>`;
+  `<text x="${x}" y="${y}" font-family="'Baloo 2'" font-size="${size}" font-weight="bold" text-anchor="middle" fill="${fill}"${attrs(o)}>${value}</text>`;
 
 const tasks = [];
 /** `draw` builds the picture; gradients it makes are collected around it. */

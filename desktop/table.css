@@ -28,6 +28,18 @@
   overflow: visible;
 }
 
+/* The word game's typefaces; each file is already a bold weight. */
+.copy.head,
+.copy.body {
+  font-weight: normal;
+}
+.copy.head {
+  font-family: "Lettertop Head";
+}
+.copy.body {
+  font-family: "Lettertop Body";
+}
+
 /* The word game's living touches. */
 .weather {
   position: absolute;

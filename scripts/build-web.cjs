@@ -25,7 +25,8 @@ for (const [game, { title }] of Object.entries(games)) {
   fs.copyFileSync("output/bundle/web/main.web.bundle", "dist/" + game + "/main.web.bundle");
   fs.copyFileSync("desktop/icons/" + game + "/128x128.png", "dist/" + game + "/icon.png");
   if (game === "lettertop")
-    fs.copyFileSync("desktop/WORDLIST-NOTICES.txt", "dist/lettertop/WORDLIST-NOTICES.txt");
+    for (const notice of ["WORDLIST-NOTICES.txt", "art/word/FONT-LICENSES.txt"])
+      fs.copyFileSync("desktop/" + notice, "dist/lettertop/" + path.basename(notice));
   fs.writeFileSync(
     "dist/" + game + "/index.html",
     page.replaceAll("{{game}}", game).replaceAll("{{title}}", title),

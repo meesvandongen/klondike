@@ -54,3 +54,17 @@ for (const file of fs.readdirSync("desktop/art/" + folder)) {
     `data:image/${type};base64,` + fs.readFileSync("desktop/art/" + folder + file, "base64");
 }
 fs.writeFileSync("desktop/output/art.json", JSON.stringify(artwork));
+// Its typefaces travel inside the bundle, as the pictures do.
+if (folder)
+  fs.writeFileSync(
+    "desktop/output/fonts.css",
+    [
+      ["Lettertop Head", "font_head.ttf"],
+      ["Lettertop Body", "font_body.ttf"],
+    ]
+      .map(([family, file]) => {
+        const data = fs.readFileSync("desktop/art/word/" + file, "base64");
+        return `@font-face {\n  font-family: "${family}";\n  src: url("data:font/ttf;base64,${data}");\n}\n`;
+      })
+      .join(""),
+  );

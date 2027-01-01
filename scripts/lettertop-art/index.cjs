@@ -1,4 +1,4 @@
-// Vector originals for Lettertop. Render with sharp and DejaVu fonts:
+// Vector originals for Lettertop. Render with sharp:
 //   node scripts/lettertop-art/index.cjs && python3 scripts/make_icons.py
 const { done } = require("./kit.cjs");
 for (const part of ["backdrops", "characters", "scenes", "pieces", "icons"]) {

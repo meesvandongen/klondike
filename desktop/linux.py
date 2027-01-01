@@ -1,12 +1,35 @@
 """Native Linux display for Lynxtron's windowless runtime."""
+import atexit
 import json
 import os
+import shutil
 import sys
+import tempfile
 import tkinter as tk
 from functools import lru_cache
 from pathlib import Path
+from xml.sax.saxutils import escape
 from PIL import Image, ImageDraw, ImageTk
 
+ART = Path(__file__).with_name("art")
+
+
+def add_fonts():
+    """Let Tk find the word game's typefaces without installing them."""
+    if not (ART / "word" / "font_head.ttf").exists():
+        return
+    config = Path(tempfile.mkdtemp(prefix="solitaire-fonts-")) / "fonts.conf"
+    config.write_text(
+        '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig>'
+        '<include ignore_missing="yes">/etc/fonts/fonts.conf</include>'
+        f"<dir>{escape(str(ART / 'word'))}</dir></fontconfig>",
+        encoding="utf-8",
+    )
+    os.environ["FONTCONFIG_FILE"] = str(config)
+    atexit.register(shutil.rmtree, config.parent, ignore_errors=True)
+
+
+add_fonts()
 root = tk.Tk()
 root.geometry(f"{sys.argv[1]}x{sys.argv[2]}")
 root.minsize(850, 690)
@@ -16,7 +39,6 @@ board = None
 pending = b""
 
 
-ART = Path(__file__).with_name("art")
 visible = []
 
 
@@ -101,9 +123,12 @@ def draw(event=None):
             canvas.create_image(x, y, image=image, anchor="nw", tags=tags)
         else:
             left_aligned = item.get("align") == "left"
+            family = "DejaVu Sans"
+            if board["title"] == "Lettertop":
+                family = "Baloo 2" if item["size"] >= 15 or len(item["text"]) <= 2 else "Nunito"
             canvas.create_text(x if left_aligned else x+w/2, y+h/2, text=item["text"],
                                fill=item["color"], anchor="w" if left_aligned else "center",
-                               font=("DejaVu Sans", -max(1, round(item["size"]*scale)), "bold"),
+                               font=(family, -max(1, round(item["size"]*scale)), "bold"),
                                tags=tags)
 
 

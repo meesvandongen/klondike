@@ -17,10 +17,10 @@ export const pages: { title: Text; lines: Text[] }[] = [
   {
     title: ["De klim", "The climb"],
     lines: [
-      ["Negen duels brengen je naar de top: drie per gebied, de derde tegen de baas.", "Nine duels take you to the top: three per region, the third against its boss."],
+      ["Twaalf duels brengen je naar de top: vier per gebied, de vierde tegen de baas.", "Twelve duels take you to the top: four per region, the fourth against its boss."],
       ["In een duel is jouw woordscore de schade aan je tegenstander.", "In a duel your word score is the damage you deal."],
       ["Hun woorden kosten jou warmte. Je warmte gaat mee naar het volgende duel.", "Their words cost you warmth. Your warmth carries over to the next duel."],
-      ["Na elke winst kies je één kaart: een amulet of warme chocolademelk.", "After each win you pick one card: a charm or hot cocoa."],
+      ["Na elke winst kies je één van drie amuletten, of warme chocolademelk als je het koud hebt.", "After each win you pick one of three charms, or hot cocoa if you are cold."],
       ["Een baas verslaan maakt je weer helemaal warm.", "Beating a boss warms you right through."],
       ["Per gebied heb je drie hints. Ruilen kost geen beurt, passen wel.", "You get three hints per region. Swapping keeps your turn, passing does not."],
       ["Bij een vol bord veegt een lawine het schoon.", "When the board fills up, an avalanche sweeps it clean."],

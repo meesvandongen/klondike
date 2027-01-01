@@ -20,7 +20,8 @@ export interface Charm {
   id: string;
   name: Text;
   text: Text;
-  rare?: boolean;
+  /** 1 common, 2 uncommon, 3 rare: how often it is offered. */
+  tier: 1 | 2 | 3;
   /** Extra points for a word, added before multipliers. */
   add?: (ctx: ScoreContext) => number;
   /** Multiplier for the whole turn. */
@@ -31,19 +32,32 @@ const main = (ctx: ScoreContext) => ctx.words[0];
 const count = (word: string, test: (letter: string) => boolean) => word.split("").filter(test).length;
 
 export const charms: Charm[] = [
-  { id: "breath", name: ["Lange Adem", "Long Breath"], text: ["Woorden van 5+ letters: +10", "Words of 5+ letters: +10"], add: (c) => (main(c).length >= 5 ? 10 : 0) },
-  { id: "jab", name: ["Korte Metten", "Short Work"], text: ["Woorden van 2-3 letters: +8", "Words of 2-3 letters: +8"], add: (c) => (main(c).length <= 3 ? 8 : 0) },
-  { id: "singer", name: ["Klinkerzanger", "Vowel Singer"], text: ["+3 per klinker in je woord", "+3 per vowel in your word"], add: (c) => 3 * count(main(c), isVowel) },
-  { id: "rare", name: ["Zeldzame Vondst", "Rare Find"], text: ["+12 met een J, Q, X, Y of Z", "+12 with a J, Q, X, Y or Z"], add: (c) => (/[JQXYZ]/.test(main(c)) ? 12 : 0) },
-  { id: "twins", name: ["Tweeling", "Twins"], text: ["Dubbele letter: x1,5", "Double letter: x1.5"], times: (c) => (/(.)\1/.test(main(c)) ? 1.5 : 1) },
-  { id: "cross", name: ["Kruispunt", "Crossroads"], text: ["+9 per kruiswoord", "+9 per cross word"], add: (c) => 9 * (c.words.length - 1) },
-  { id: "avalanche", name: ["Lawine", "Avalanche"], text: ["4 of meer stenen leggen: +15", "Place 4 or more tiles: +15"], add: (c) => (c.placed.length >= 4 ? 15 : 0) },
-  { id: "crampons", name: ["Stijgijzers", "Crampons"], text: ["Eerste woord van elk duel: x2", "First word of each duel: x2"], times: (c) => (c.turn === 0 ? 2 : 1) },
-  { id: "summit", rare: true, name: ["Toppenroem", "Summit Glory"], text: ["Woorden van 6+ letters: x2", "Words of 6+ letters: x2"], times: (c) => (main(c).length >= 6 ? 2 : 1) },
+  // Small, steady help. These turn up most.
+  { id: "pebble", tier: 1, name: ["Kiezelsteen", "Pebble"], text: ["Elk woord: +1", "Every word: +1"], add: () => 1 },
+  { id: "bird", tier: 1, name: ["Vroege Vogel", "Early Bird"], text: ["Woord begint met een klinker: +4", "Word starts with a vowel: +4"], add: (c) => (isVowel(main(c)[0]) ? 4 : 0) },
+  { id: "tail", tier: 1, name: ["Staartje", "Little Tail"], text: ["Woord eindigt op N, S of T: +3", "Word ends in N, S or T: +3"], add: (c) => (/[NST]$/.test(main(c)) ? 3 : 0) },
+  { id: "level", tier: 1, name: ["Vlak Pad", "Level Path"], text: ["Liggende woorden: +2", "Words across: +2"], add: (c) => (c.horizontal ? 2 : 0) },
+  { id: "ladder", tier: 1, name: ["Touwladder", "Rope Ladder"], text: ["Staande woorden: +2", "Words down: +2"], add: (c) => (c.horizontal ? 0 : 2) },
+  { id: "pair", tier: 1, name: ["Stapstenen", "Stepping Stones"], text: ["Precies 2 stenen leggen: +4", "Place exactly 2 tiles: +4"], add: (c) => (c.placed.length === 2 ? 4 : 0) },
+  { id: "sturdy", tier: 1, name: ["Stevige Letters", "Sturdy Letters"], text: ["+3 per B, F, K, P, V of W in je woord", "+3 per B, F, K, P, V or W in your word"], add: (c) => 3 * count(main(c), (l) => "BFKPVW".includes(l)) },
+  { id: "mittens", tier: 1, name: ["Wanten", "Mittens"], text: ["Aanvallen doen 1 minder schade", "Attacks deal 1 less damage"] },
+  { id: "thermos", tier: 1, name: ["Thermoskan", "Thermos"], text: ["Na elk gewonnen duel: +5 warmte", "After each duel won: +5 warmth"] },
+  { id: "rope", tier: 1, name: ["Reservetouw", "Spare Rope"], text: ["2 keer extra stenen ruilen per duel", "2 extra tile swaps per duel"] },
+  { id: "compass", tier: 1, name: ["Kompas", "Compass"], text: ["1 extra hint per regio", "1 extra hint per region"] },
+  // Stronger, and choosier.
+  { id: "breath", tier: 2, name: ["Lange Adem", "Long Breath"], text: ["Woorden van 5+ letters: +10", "Words of 5+ letters: +10"], add: (c) => (main(c).length >= 5 ? 10 : 0) },
+  { id: "jab", tier: 2, name: ["Korte Metten", "Short Work"], text: ["Woorden van 2-3 letters: +5", "Words of 2-3 letters: +5"], add: (c) => (main(c).length <= 3 ? 5 : 0) },
+  { id: "singer", tier: 2, name: ["Klinkerzanger", "Vowel Singer"], text: ["+2 per klinker in je woord", "+2 per vowel in your word"], add: (c) => 2 * count(main(c), isVowel) },
+  { id: "rare", tier: 2, name: ["Zeldzame Vondst", "Rare Find"], text: ["+15 met een J, Q, X, Y of Z", "+15 with a J, Q, X, Y or Z"], add: (c) => (/[JQXYZ]/.test(main(c)) ? 15 : 0) },
+  { id: "twins", tier: 2, name: ["Tweeling", "Twins"], text: ["Dubbele letter: x2", "Double letter: x2"], times: (c) => (/(.)\1/.test(main(c)) ? 2 : 1) },
+  { id: "cross", tier: 2, name: ["Kruispunt", "Crossroads"], text: ["+6 per kruiswoord", "+6 per cross word"], add: (c) => 6 * (c.words.length - 1) },
+  { id: "avalanche", tier: 2, name: ["Lawine", "Avalanche"], text: ["4 of meer stenen leggen: +10", "Place 4 or more tiles: +10"], add: (c) => (c.placed.length >= 4 ? 10 : 0) },
+  { id: "crampons", tier: 2, name: ["Stijgijzers", "Crampons"], text: ["Eerste woord van elk duel: x2", "First word of each duel: x2"], times: (c) => (c.turn === 0 ? 2 : 1) },
+  { id: "summit", tier: 3, name: ["Toppenroem", "Summit Glory"], text: ["Woorden van 5+ letters: x2", "Words of 5+ letters: x2"], times: (c) => (main(c).length >= 5 ? 2 : 1) },
   // These change the rules instead of a word's score.
-  { id: "pack", rare: true, name: ["Grote Rugzak", "Big Backpack"], text: ["Je rek heeft 8 stenen", "Your rack holds 8 tiles"] },
-  { id: "wool", name: ["Wollen Muts", "Woolly Hat"], text: ["Aanvallen doen 4 minder schade", "Attacks deal 4 less damage"] },
-  { id: "phoenix", rare: true, name: ["Vuurvogelveer", "Firebird Feather"], text: ["Eenmalig: overleef met 40 warmte", "Once: survive with 40 warmth"] },
+  { id: "pack", tier: 3, name: ["Grote Rugzak", "Big Backpack"], text: ["Je rek heeft 8 stenen", "Your rack holds 8 tiles"] },
+  { id: "wool", tier: 2, name: ["Wollen Muts", "Woolly Hat"], text: ["Aanvallen doen 2 minder schade", "Attacks deal 2 less damage"] },
+  { id: "phoenix", tier: 3, name: ["Vuurvogelveer", "Firebird Feather"], text: ["Eenmalig: overleef met 40 warmte", "Once: survive with 40 warmth"] },
 ];
 
 export const charm = (id: string) => charms.find((c) => c.id === id)!;

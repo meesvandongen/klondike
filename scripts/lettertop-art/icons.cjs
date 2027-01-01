@@ -25,6 +25,17 @@ const charms = {
   pack: () => block(9, 13, 32, 33, 10, "#d06c42") + block(15, 28, 20, 14, 4, "#a94c30") + line("M17 14q8 -14 16 0", INK, 4.6) + line("M17 14q8 -14 16 0", "#e8c088", 2.6) + line("M10 22H40", "#f4c27a", 2.6) + block(22, 25, 6, 7, 1.5, "#f4c24a"),
   wool: () => solid("M9 34C6 7 44 7 41 34Z", "#d94f5c") + line("M15 17q10 7 20 0M12 25q13 8 26 0", "#ffd9c8", 2.4) + block(6, 31, 38, 12, 5, "#fff1d8") + line("M12 32v10M19 32v10M26 32v10M33 32v10M38 32v10", "#cdb48c", 1.4) + disc(25, 9, 7, "#fff1d8"),
   phoenix: () => glow(27, 22, 23, "#ffb050", 0.75) + solid("M9 45C12 20 27 6 45 4C41 10 44 12 36 16C42 18 38 24 30 25C34 29 28 35 20 33Z", "#f0663a") + shape("M13 39C17 23 28 13 39 8C33 18 30 22 22 25C27 27 22 31 18 30Z", linear(["#ffe27a", "#ff9a3c"])) + line("M7 47Q18 28 38 9", "#fff1a8", 1.8),
+  pebble: () => oval(25, 31, 18, 13, volume("#b9c6d6"), edge("#8494a8")) + shine(18, 25, 6, 3) + oval(34, 18, 7, 5.5, volume("#d6c9b0"), edge("#a08c68")),
+  bird: () => disc(23, 29, 13, "#f2b84b") + disc(32, 18, 8, "#f2b84b") + shape("M39 17L47 20 39 23Z", "#e8743a") + circle(34, 16, 1.8, INK) + solid("M12 28q10 -6 18 3q-8 9 -18 -3Z", "#d98a2c") + line("M20 41v6M28 41v6", "#a85a20", 2),
+  tail: () => solid("M8 40C6 20 24 8 42 7C44 22 36 40 14 42Z", "#e8743a") + shape("M30 10C36 8 40 7 42 7C43 13 42 17 41 20C38 14 34 12 30 10Z", "#fff1d8") + line("M10 41Q22 28 36 14", "#8a3a18", 1.6),
+  level: () => block(5, 30, 40, 8, 3, "#c9945a") + line("M9 22H37", "#fff1d0", 4) + shape("M34 14L46 22 34 30Z", "#fff1d0"),
+  ladder: () => line("M16 5V45M34 5V45", "#7a4a26", 5) + line("M16 13H34M16 23H34M16 33H34", "#e8c088", 4) + line("M16 42H34", "#e8c088", 4),
+  pair: () => oval(16, 35, 12, 8, volume("#9fb0c4"), edge("#6c7c92")) + oval(34, 18, 12, 8, volume("#c4d2e2"), edge("#8494a8")) + line("M20 24q3 -5 7 -6", "#fff1d0", 2, { opacity: 0.8 }),
+  sturdy: () => block(6, 20, 22, 22, 4, "#fff1d0") + block(23, 9, 22, 22, 4, "#f0c27a") + text(17, 37, "K", 15, INK) + text(34, 26, "W", 14, INK),
+  mittens: () => solid("M14 44V24C14 8 36 8 36 24V28C44 22 48 32 36 37V44Z", "#4a9c8c") + block(12, 39, 26, 8, 3, "#fff1d8") + line("M17 22q8 6 15 0", "#d9fff4", 2.2),
+  thermos: () => block(15, 15, 20, 31, 6, "#3f8f6a") + block(17, 5, 16, 11, 3, "#c9d4df") + block(15, 26, 20, 9, 1, "#fff1d0") + line("M39 12q-5 5 0 10", "#fff", 2.2, { opacity: 0.8 }),
+  rope: () => [16, 25, 34].map((y) => oval(25, y + 3, 17, 7, "none", { stroke: "#7a5a30", strokeWidth: 5.4 }) + oval(25, y + 3, 17, 7, "none", { stroke: "#e8c088", strokeWidth: 3 })).join("") + line("M40 38q5 4 3 9", "#e8c088", 3),
+  compass: () => disc(25, 25, 20, "#c9a24a") + circle(25, 25, 15, "#fff6e0") + shape("M25 11L30 25H20Z", "#d94f5c") + shape("M25 39L30 25H20Z", "#5a6c8a") + circle(25, 25, 2.4, INK),
   unknown: () => text(25, 36, "?", 31, "#8fa8c0"),
 };
 const supplies = {
@@ -32,6 +43,7 @@ const supplies = {
   cocoa: () => line("M34 24q12 0 9 9t-11 7", "#7c2430", 6) + line("M34 24q12 0 9 9t-11 7", "#d94f5c", 3.4) + solid("M9 20H36V36Q36 46 22 46T9 36Z", "#d94f5c") + oval(22.5, 21, 13.5, 4.5, "#5a3020", edge("#d94f5c")) + circle(18, 20, 3, "#fff6e8") + circle(25, 21.5, 2.6, "#fff6e8") + line("M18 5q-6 6 0 12M28 4q-6 6 0 12", "#fff", 2.4, { opacity: 0.8 }) + star(22, 35, 5, "#fff1d0"),
 };
 const rare = ["pack", "phoenix", "summit"];
+const common = ["pebble", "bird", "tail", "level", "ladder", "pair", "sturdy", "mittens", "thermos", "rope", "compass"];
 
 function badge(colors, ring, art) {
   return (
@@ -50,9 +62,9 @@ const bottle = (art) =>
   group("translate(25 25) scale(.76) translate(-25 -25)", art);
 
 module.exports = () => {
-  const tones = { common: ["#3a6f94", "#9cc4e0"], rare: ["#9a6f24", "#ffd886"] };
+  const tones = { common: ["#4d6b58", "#b9d4b4"], uncommon: ["#3a6f94", "#9cc4e0"], rare: ["#9a6f24", "#ffd886"] };
   for (const [name, art] of Object.entries(charms)) {
-    const [face, ring] = tones[rare.includes(name) ? "rare" : "common"];
+    const [face, ring] = tones[rare.includes(name) ? "rare" : common.includes(name) ? "common" : "uncommon"];
     save("charm_" + name, 50, 50, () => badge(name === "unknown" ? "#22344e" : face, name === "unknown" ? "#5a7290" : ring, art()), { scale: 2.6 });
   }
   for (const [name, art] of Object.entries(supplies)) save("supply_" + name, 50, 50, () => bottle(art()), { scale: 2.6 });

@@ -102,7 +102,7 @@ export function newDuel(options: {
     scores: [0, 0],
     toMove: 0,
     turn: 0,
-    swaps: mode === "classic" ? 99 : 3,
+    swaps: mode === "classic" ? 99 : has(loadout, "rope") ? 5 : 3,
     scoreless: 0,
     iced: null,
     last: null,
@@ -299,8 +299,12 @@ export function foeTurn(
     if (duel.mode === "combat") {
       points = Math.max(1, Math.round(points * duel.foe.power));
       if (has(loadout, "wool")) {
-        points = Math.max(0, points - 4);
-        bonuses.push({ source: "wool", text: "-4" });
+        points = Math.max(0, points - 2);
+        bonuses.push({ source: "wool", text: "-2" });
+      }
+      if (has(loadout, "mittens")) {
+        points = Math.max(0, points - 1);
+        bonuses.push({ source: "mittens", text: "-1" });
       }
       if (loadout) {
         loadout.warmth = Math.max(0, loadout.warmth - points);

@@ -20,17 +20,20 @@ Each variant ships as its own executable (Klondike.exe / FreeCell.app / etc.) wi
 Climb a mountain with words. Lay them on an 11×11 board against computer
 opponents; your word score is the damage you deal, and theirs costs warmth.
 
-- **Climb**: nine duels straight up, three per region, the third against a boss
+- **Climb**: twelve duels straight up, four per region, the fourth against a boss
   with its own house rule. Warmth carries over from duel to duel.
-- **Pick one of three**: after each win, take a charm (12 change how words
-  score) or a cup of hot cocoa to warm up. Beating a boss warms you right up.
+- **Pick one of three**: after each win, take one of three charms (23, most of
+  them small helps, a few rare) or, when cold, a cup of hot cocoa. Beating a
+  boss warms you right up and offers stronger charms.
 - **Hints**: three per region lay out your strongest word.
 - **Modes**: new climb, a daily climb (the same mountain for everyone) and a
   classic duel with a full bag.
 - **Nederlands / English**: interface and dictionary, switchable on the title
   screen. The dictionaries are built in, so it plays offline.
 
-Rules live in `src/lettertop/`, the renderer in `desktop/word/`.
+Rules live in `src/lettertop/`, the renderer in `desktop/word/`. After changing
+a number in the rules, run `pnpm run balance` (bots play the climb and report
+win rates and length) and `pnpm run balance -- charms` (what each charm adds).
 `scripts/build-words.cjs` compiles the word lists (OpenTaal and SCOWL, see
 `desktop/WORDLIST-NOTICES.txt`). The computer only plays familiar words, listed
 for Dutch in `desktop/familiar-nl.txt` (see `scripts/familiar-words.py`), and `node scripts/lettertop-art/index.cjs` redraws

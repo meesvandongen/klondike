@@ -36,7 +36,7 @@ export interface Stats {
 }
 
 export interface Saved {
-  version: 2;
+  version: 3;
   lang: Lang;
   difficulty: Difficulty;
   sound: boolean;
@@ -115,7 +115,7 @@ const emptyStats = (): Stats => ({
 
 export function restore(data: unknown): Saved {
   const fresh: Saved = {
-    version: 2,
+    version: 3,
     lang: "nl",
     difficulty: "medium",
     sound: true,
@@ -127,7 +127,7 @@ export function restore(data: unknown): Saved {
     reward: null,
   };
   const old = data as Partial<Omit<Saved, "version">> & { version?: number };
-  if (old?.version !== 1 && old?.version !== 2) return fresh;
+  if (old?.version !== 1 && old?.version !== 2 && old?.version !== 3) return fresh;
   const kept: Saved = {
     ...fresh,
     lang: old.lang ?? fresh.lang,
@@ -136,8 +136,8 @@ export function restore(data: unknown): Saved {
     stats: { ...fresh.stats, ...old.stats },
     found: (old.found ?? []).filter((id) => charms.some((c) => c.id === id)),
   };
-  // A game saved under the old rules cannot be carried on.
-  if (old.version === 1) return kept;
+  // A climb saved under older rules is dropped; what you found is kept.
+  if (old.version !== 3) return kept;
   return { ...kept, run: old.run ?? null, duel: old.duel ?? null, stage: old.stage ?? "title", reward: old.reward ?? null };
 }
 

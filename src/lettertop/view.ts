@@ -122,9 +122,9 @@ function tileTip({ lang, t }: Ctx, item: Tile): Tip {
   return { title: item.letter + " · " + value + " " + (value === 1 ? t("punt", "point") : t("punten", "points")), art: "tile_plain" };
 }
 
-function charmTip({ s, t }: Ctx, id: string): Tip {
+function charmTip({ s }: Ctx, id: string): Tip {
   const item = charm(id);
-  return { title: s(item.name), body: s(item.text), art: "charm_" + id, note: item.rare ? t("Zeldzaam amulet", "Rare charm") : t("Amulet", "Charm") };
+  return { title: s(item.name), body: s(item.text), art: "charm_" + id, note: s(tierNames[item.tier - 1]) };
 }
 
 /** A portrait that leans in and introduces itself. */
@@ -316,10 +316,10 @@ function collectionScreen(ctx: Ctx) {
   c.text(t("Verzameling", "Collection") + "  " + found.length + "/" + charms.length, 150, 20, 600, 24, gold);
   charms.forEach((item, i) => {
     const x = 24 + (i % 3) * 290;
-    const y = 110 + Math.floor(i / 3) * 110;
+    const y = 62 + Math.floor(i / 3) * 74;
     const known = found.includes(item.id);
     const id = c.bind(() => {});
-    c.panel(x, y, 272, 68, item.rare && known ? "gold" : "wood", id);
+    c.panel(x, y, 272, 68, item.tier === 3 && known ? "gold" : "wood", id);
     c.image(known ? "charm_" + item.id : "charm_unknown", x + 10, y + 11, 46, 46, id);
     c.text(known ? s(item.name) : "???", x + 63, y + 9, 200, 13, known ? cream : muted, id, "left");
     c.paragraph(known ? s(item.text) : t("Vind dit amulet op de berg.", "Find this charm on the mountain."), x + 63, y + 30, 206, 10, muted, id, "left");
@@ -343,16 +343,17 @@ function storyScreen(ctx: Ctx) {
   c.hover(c.button(t("Op weg!", "Set out!"), 350, 486, 200, () => game.enterRegion(app), "primary", 48, 17), { halo: true });
 }
 
-/** This region's three duels, climbing the painted chart. */
+/** This region's four duels, climbing the painted chart. */
 function pathScreen(ctx: Ctx) {
   const { app, c, s, t } = ctx;
   const run = app.saved.run!;
   topBar(ctx, s(regions[run.region].name));
   c.image("map_" + run.region, 180, 64, 540, 538);
   const spots = [
-    { x: 380, y: 500, size: 92 },
-    { x: 530, y: 345, size: 92 },
-    { x: 420, y: 170, size: 126 },
+    { x: 345, y: 515, size: 84 },
+    { x: 540, y: 425, size: 84 },
+    { x: 350, y: 300, size: 84 },
+    { x: 480, y: 155, size: 118 },
   ];
   spots.slice(1).forEach((to, i) => {
     const from = spots[i];
@@ -400,7 +401,7 @@ function pathScreen(ctx: Ctx) {
     for (let step = 0; step < runs.STEPS; step++) {
       const done = region < run.region || (now && step < run.step);
       const current = now && step === run.step;
-      c.box(52 + step * 30, y + 68, 18, 18, { fill: done ? green : current ? gold : "#06152488", stroke: "#8fa8c0", radius: 9 });
+      c.box(40 + step * 27, y + 68, 18, 18, { fill: done ? green : current ? gold : "#06152488", stroke: "#8fa8c0", radius: 9 });
     }
   });
   c.panel(734, 66, 150, 536, "danger");
@@ -722,19 +723,25 @@ function cardFrame(ctx: Ctx, x: number, y: number, w: number, h: number, fn: (()
   return id;
 }
 
+const tierNames = [
+  ["Amulet", "Charm"],
+  ["Sterk amulet", "Strong charm"],
+  ["Zeldzaam amulet", "Rare charm"],
+] as const;
+
 function giftCard(ctx: Ctx, gift: Gift, x: number, y: number, fn: () => void) {
   const { app, c, s, t } = ctx;
   const start = c.layers.length;
   const item = gift.kind === "charm" ? charm(gift.id) : null;
-  const id = cardFrame(ctx, x, y, 210, 270, fn, !!item?.rare);
+  const id = cardFrame(ctx, x, y, 200, 270, fn, item?.tier === 3);
   const run = app.saved.run!;
-  c.image(item ? "charm_" + item.id : "supply_cocoa", x + 55, y + 38, 100, 100, id);
-  c.text(item ? (item.rare ? t("ZELDZAAM AMULET", "RARE CHARM") : t("AMULET", "CHARM")) : t("UITRUSTEN", "REST"), x, y + 14, 210, 10, muted, id);
-  c.paragraph(item ? s(item.name) : t("Warme Chocolademelk", "Hot Cocoa"), x + 8, y + 156, 194, 16, gold, id);
+  c.image(item ? "charm_" + item.id : "supply_cocoa", x + 50, y + 38, 100, 100, id);
+  c.text(item ? s(tierNames[item.tier - 1]).toUpperCase() : t("UITRUSTEN", "REST"), x, y + 14, 200, 10, muted, id);
+  c.paragraph(item ? s(item.name) : t("Warme Chocolademelk", "Hot Cocoa"), x + 8, y + 156, 184, 16, gold, id);
   const about = item
     ? s(item.text)
     : t("Herstel " + runs.cocoaAmount(run) + " warmte.", "Restore " + runs.cocoaAmount(run) + " warmth.");
-  c.paragraph(about, x + 14, y + 204, 182, 13, cream, id);
+  c.paragraph(about, x + 12, y + 204, 176, 13, cream, id);
   c.claim(start, id);
 }
 
@@ -746,7 +753,8 @@ function rewardScreen(ctx: Ctx) {
   c.text(t("Kies er één", "Choose one"), 150, 110, 600, 24, cream);
   if (runs.isBoss(run))
     c.text(t("De baas is verslagen: je bent weer helemaal warm.", "Boss beaten: you are warm right through."), 150, 148, 600, 15, green);
-  reward.gifts.forEach((gift, i) => giftCard(ctx, gift, 117 + i * 228, 190, () => game.takeReward(app, i)));
+  const left = (900 - reward.gifts.length * 216 + 16) / 2;
+  reward.gifts.forEach((gift, i) => giftCard(ctx, gift, left + i * 216, 190, () => game.takeReward(app, i)));
   hud(ctx, run);
   infoLine(ctx, 560);
 }

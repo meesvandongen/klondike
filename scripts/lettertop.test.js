@@ -4,7 +4,7 @@ import words from "../desktop/output/words.json";
 import { decode, isFamiliar, isWord } from "../src/lettertop/words";
 import { analyse, emptyBoard, premiumAt, CENTER, SIZE } from "../src/lettertop/board";
 import { chooseMove, findMoves } from "../src/lettertop/ai";
-import { charms, foes } from "../src/lettertop/content";
+import { charm, charms, foes } from "../src/lettertop/content";
 import * as duels from "../src/lettertop/duel";
 import * as runs from "../src/lettertop/run";
 import * as game from "../src/lettertop/game";
@@ -113,10 +113,10 @@ void test("charms add before they multiply", () => {
   assert.equal(result.total, plain.total + 10);
   const double = duels.preview(duel, across("BOOM"), dicts.nl, run, undefined);
   const base = analyse(duel.board, across("BOOM"), dicts.nl, "nl").score;
-  assert.equal(double.total, Math.round(base * 1.5));
+  assert.equal(double.total, base * 2);
 });
 
-void test("the climb is nine duels, each region ending at its boss", () => {
+void test("the climb is twelve duels, each region ending at its boss", () => {
   for (let seed = 1; seed <= 50; seed++) {
     const run = runs.newRun({ seed, lang: "nl", difficulty: "medium" });
     const met = [];
@@ -124,30 +124,43 @@ void test("the climb is nine duels, each region ending at its boss", () => {
       met.push(runs.foeFor(run).index);
       if (!runs.advance(run)) continue;
     } while (run.region < runs.REGIONS);
-    assert.equal(met.length, 9);
+    assert.equal(met.length, 12);
     for (const region of [0, 1, 2]) {
-      const [a, b, boss] = met.slice(region * 3, region * 3 + 3);
-      assert.equal(boss, 4);
-      assert.ok(a !== b && a < 4 && b < 4);
+      const here = met.slice(region * 4, region * 4 + 4);
+      assert.equal(here.pop(), 4);
+      assert.equal(new Set(here).size, 3);
+      assert.ok(here.every((i) => i < 4));
     }
   }
 });
 
-void test("a win offers two charms and cocoa, or three charms when warm", () => {
+void test("a win offers three charms, and cocoa besides when you are cold", () => {
   const run = runs.newRun({ seed: 1, lang: "nl", difficulty: "medium" });
   assert.deepEqual(runs.winDuel(run).gifts.map((g) => g.kind), ["charm", "charm", "charm"]);
   run.warmth = 40;
   const { gifts } = runs.winDuel(run);
-  assert.deepEqual(gifts.map((g) => g.kind), ["charm", "charm", "cocoa"]);
-  runs.takeGift(run, gifts[2]);
+  assert.deepEqual(gifts.map((g) => g.kind), ["charm", "charm", "charm", "cocoa"]);
+  runs.takeGift(run, gifts[3]);
   assert.equal(run.warmth, 75);
-  // Only a boss warms you without being asked.
-  runs.advance(run);
-  runs.advance(run);
+  // Only a boss warms you without being asked, and it offers better charms.
+  for (let step = 1; step < runs.STEPS; step++) runs.advance(run);
   assert.equal(run.warmth, 75);
   const reward = runs.winDuel(run);
   assert.equal(run.warmth, run.maxWarmth);
   assert.equal(reward.gifts.length, 3);
+  assert.ok(reward.gifts.every((g) => charm(g.id).tier > 1));
+});
+
+void test("the small charms that change the rules do what they say", () => {
+  const run = runs.newRun({ seed: 1, lang: "nl", difficulty: "medium" });
+  for (const id of ["compass", "rope", "thermos"]) runs.takeGift(run, { kind: "charm", id });
+  assert.equal(run.hints, runs.HINTS + 1);
+  assert.equal(runs.startDuel(run).swaps, 5);
+  run.warmth = 50;
+  runs.winDuel(run);
+  assert.equal(run.warmth, 55);
+  for (let step = 0; step < runs.STEPS; step++) runs.advance(run);
+  assert.equal(run.hints, runs.HINTS + 1);
 });
 
 void test("a daily climb is the same mountain and the same letters for everyone", () => {
@@ -202,7 +215,7 @@ void test("a climb saved under the old rules is dropped, but not the profile", (
     duel: {},
     stage: "shop",
     stats: { summits: 2 },
-    found: ["twins", "compass"],
+    found: ["twins", "map"],
   });
   assert.equal(saved.run, null);
   assert.equal(saved.stage, "title");
@@ -211,7 +224,7 @@ void test("a climb saved under the old rules is dropped, but not the profile", (
   assert.deepEqual(saved.found, ["twins"]);
 });
 
-void test("nine wins reach the summit", () => {
+void test("twelve wins reach the summit", () => {
   const a = duelApp();
   for (let win = 1; ; win++) {
     a.saved.duel.foe.hp = 1;
@@ -220,7 +233,7 @@ void test("nine wins reach the summit", () => {
     a.saved.run.hints = 3;
     game.play(a);
     game.settle(a);
-    if (a.screen === "victory") return assert.equal(win, 9);
+    if (a.screen === "victory") return assert.equal(win, 12);
     game.takeReward(a, 0);
     if (a.screen === "story") game.enterRegion(a);
     game.fight(a);

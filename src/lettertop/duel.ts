@@ -21,6 +21,8 @@ export interface LastPlay {
   points: number;
   bonuses: Bonus[];
   cells: number[];
+  /** What the letters and squares alone were worth. */
+  base?: number;
 }
 
 export interface Duel {
@@ -247,6 +249,7 @@ export function playWord(
     points: result.total,
     bonuses: result.bonuses,
     cells: placements.map((p) => p.cell),
+    base: result.score,
   };
   duel.turn++;
   for (const p of placements) {

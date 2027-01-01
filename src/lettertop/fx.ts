@@ -9,6 +9,21 @@ import type { App, Effect } from "./game";
 export const FLIGHT = { mine: 750, foe: 1100 };
 export const AFTERMATH = 800;
 
+// The count before your blow: the letters, then each bonus in turn.
+const COUNT = { letters: 500, bonus: 420, rest: 350 };
+export const bonusAt = (i: number) => COUNT.letters + i * COUNT.bonus;
+export const tallyTime = (bonuses: number) => bonusAt(bonuses) + COUNT.rest;
+
+/** The total after each bonus, in the order the rules apply them. */
+export function runningTotals(base: number, bonuses: { text: string }[]) {
+  let total = base;
+  return bonuses.map(({ text }) => {
+    const amount = Number(text.slice(1));
+    total = text === "½" ? total / 2 : text[0] === "×" ? total * amount : total + amount;
+    return Math.round(total);
+  });
+}
+
 const clamp = (p: number) => Math.max(0, Math.min(1, p));
 export const progress = (e: Effect, now: number) => clamp((now - e.start) / e.duration);
 export const smooth = (p: number) => p * p * (3 - 2 * p);
@@ -79,6 +94,50 @@ function pop(c: Canvas, value: string, x: number, y: number, w: number, size: nu
   c.text(value, x, top, w, now, color).alpha = alpha;
 }
 
+/** Your word's score, built up in the middle of the board. */
+export function tally(c: Canvas, app: App, stage: Stage, now: number, t: (nl: string, en: string) => string, name: (id: string) => string) {
+  const e = live(app, "tally", now);
+  const last = app.saved.duel?.last;
+  if (!e || !last || last.who !== 0) return;
+  const age = now - e.start;
+  const base = last.base ?? last.points;
+  const totals = runningTotals(base, last.bonuses);
+  const shown = last.bonuses.filter((_, i) => age >= bonusAt(i)).length;
+  // Count the letters up first, then jump with every bonus.
+  const value = shown ? totals[shown - 1] : Math.round(base * smooth(clamp(age / (COUNT.letters - 120))));
+  const since = shown ? age - bonusAt(shown - 1) : age;
+  const fade = clamp((e.duration - age) / 160);
+  const rows = Math.min(6, last.bonuses.length);
+  const x = stage.board.x + stage.board.span / 2;
+  const top = stage.board.y + stage.board.span / 2 - 96 - rows * 17;
+  const back = c.box(x - 160, top, 320, 138 + rows * 36, { fill: "#08182af2", stroke: gold, line: 3, radius: 22 });
+  back.alpha = fade;
+  c.text(last.word, x - 160, top + 12, 320, 22, cream).alpha = fade;
+  // The number grows with what it has become.
+  const big = tier(value);
+  const glow = c.image("halo", x - 90, top + 22, 180, 120);
+  glow.alpha = fade * (0.35 + 0.15 * big);
+  pop(c, String(value), x - 150, top + 54 - big * 3, 300, 46 + big * 7, big > 1 ? "#ffb347" : gold, shown ? 0.4 + 0.6 * clamp(since / 200) : 1, fade);
+  c.text(shown ? "" : t("letters en vakjes", "letters and squares"), x - 160, top + 112, 320, 12, "#8fa8c0").alpha = fade;
+  // The newest bonuses push the oldest out of a long list.
+  const first = Math.max(0, shown - rows);
+  last.bonuses.slice(first, shown).forEach((bonus, row) => {
+    const i = first + row;
+    const q = clamp((age - bonusAt(i)) / 220);
+    const y = top + 130 + row * 36;
+    const times = bonus.text[0] === "×";
+    const slide = (1 - smooth(q)) * (i % 2 ? 60 : -60);
+    const chip = c.box(x - 140 + slide, y, 280, 31, { fill: times ? "#7a3a12" : bonus.text === "½" ? "#6b2136" : "#1d4a38", stroke: gold, line: 2, radius: 16 });
+    chip.alpha = fade;
+    const art = source(bonus.source).art;
+    if (art) c.image(art, x - 134 + slide, y + 3, 25, 25).alpha = fade;
+    c.text(name(bonus.source), x - 102 + slide, y + 7, 170, 13, cream, null, "left").alpha = fade;
+    pop(c, bonus.text, x + 66 + slide, y + 4, 70, 18, times ? "#ffd86a" : cream, q, fade);
+  });
+  // Sparks with every step, more for a multiplier.
+  if (shown) burst(c, { x, y: top + 78 }, since / 380, last.bonuses[shown - 1].text[0] === "×" ? 2 : 0, "#ffd86a", false);
+}
+
 export interface Stage {
   /** Where your opponent's portrait and your warmth sit. */
   foe: Point;
@@ -90,7 +149,7 @@ export interface Stage {
 }
 
 /** Drawn over the finished table. */
-export function strikes(c: Canvas, app: App, stage: Stage, now: number, t: (nl: string, en: string) => string, name: (id: string) => string) {
+export function strikes(c: Canvas, app: App, stage: Stage, now: number, t: (nl: string, en: string) => string) {
   const duel = app.saved.duel!;
   const last = duel.last;
   const middle = { x: stage.board.x + stage.board.span / 2, y: stage.board.y + stage.board.span / 2 };
@@ -131,19 +190,6 @@ export function strikes(c: Canvas, app: App, stage: Stage, now: number, t: (nl: 
         : [t("AU!", "OUCH!"), t("RAAK!", "DIRECT HIT!"), t("WAT EEN KLAP!", "WHAT A BLOW!")][big - 1];
       pop(c, cheer, stage.board.x, middle.y - 70, stage.board.span, 34 + big * 8, mine ? gold : red, clamp(age / 300), fade);
       pop(c, last.word, stage.board.x, middle.y - 20 + big * 6, stage.board.span, 22 + big * 3, cream, clamp((age - 80) / 300), fade);
-      // Charms that joined in take a bow, one after another.
-      if (mine)
-        last.bonuses.slice(0, 4).forEach((bonus, i) => {
-          const q = clamp((age - 250 - i * 140) / 240);
-          if (!q) return;
-          const y = middle.y + 30 + big * 6 + i * 32;
-          const label = name(bonus.source) + "  " + bonus.text;
-          const back = c.box(middle.x - 110, y, 220, 27, { fill: "#08182aee", stroke: gold, line: 2, radius: 14 });
-          back.alpha = fade;
-          const art = source(bonus.source).art;
-          if (art) c.image(art, middle.x - 106, y + 2, 23, 23).alpha = fade;
-          pop(c, label, middle.x - 88, y + 3, 196, 13, cream, q, fade);
-        });
     }
   }
   const avalanche = live(app, "avalanche", now);

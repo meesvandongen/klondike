@@ -1,7 +1,7 @@
 // Lettertop's renderer: draws the scene from src/lettertop/view.ts and feeds
 // taps, drags and keys back into it.
 import { root, useState, useEffect } from "@lynx-js/react";
-import { newApp, restore, foeMove } from "../../src/lettertop/game";
+import { newApp, restore, foeMove, due } from "../../src/lettertop/game";
 import { view, command, drop, dropAt, effectsRunning, pointAt } from "../../src/lettertop/view";
 import { decode } from "../../src/lettertop/words";
 import { windowOptions } from "../output/game.json";
@@ -92,7 +92,7 @@ function Table({ app }) {
   useEffect(() => {
     if (!running) return;
     // The Linux host repaints the whole canvas, so it gets fewer frames.
-    const timer = setInterval(redraw, __LINUX__ ? 90 : 33);
+    const timer = setInterval(() => act(() => due(app, Date.now())), __LINUX__ ? 90 : 33);
     return () => clearInterval(timer);
   }, [running]);
 

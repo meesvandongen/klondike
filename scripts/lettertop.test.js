@@ -8,6 +8,7 @@ import { charm, charms, foes } from "../src/lettertop/content";
 import * as duels from "../src/lettertop/duel";
 import * as runs from "../src/lettertop/run";
 import * as game from "../src/lettertop/game";
+import { runningTotals } from "../src/lettertop/fx";
 import { view, command, drop, dropAt, pointAt } from "../src/lettertop/view";
 import { existsSync } from "node:fs";
 
@@ -587,4 +588,8 @@ void test("the animals above the clouds each have a trick", () => {
   assert.equal(fight("drain").duel.foe.hp, 10 + hurt(plain));
   const robbed = fight("thief");
   assert.equal(robbed.duel.rack.filter((t) => !robbed.before.includes(t.id)).length, 1);
+});
+
+void test("the count adds your bonuses one at a time up to the total", () => {
+  assert.deepEqual(runningTotals(10, [{ text: "+12" }, { text: "+1" }, { text: "×2" }, { text: "½" }]), [22, 23, 46, 23]);
 });

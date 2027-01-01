@@ -4,10 +4,11 @@ import { charm, charms, enchants, foes, regions, say, source } from "./content";
 import type { Foe, Text } from "./content";
 import { canvas, cream, gold, green, ink, muted, red, type Canvas, type Layer, type Scene, type Tip } from "./draw";
 import { rackSize, type Duel } from "./duel";
-import { drained, glint, live, progress, shake, smooth, strikes, type Stage } from "./fx";
+import { drained, glint, live, progress, shake, smooth, strikes, tally, type Stage } from "./fx";
 import * as game from "./game";
 import type { App } from "./game";
 import { pages } from "./help";
+import type { Preview } from "./duel";
 import * as runs from "./run";
 import type { Gift, RewardKind, Route, Run } from "./run";
 import { letterValue, type Tile, type Enchant } from "./tiles";
@@ -614,7 +615,7 @@ function board(ctx: Ctx, duel: Duel) {
     const by = Math.max(y, end.y - 12);
     c.box(bx - 1, by + 2, 42, 26, { fill: "#00000066", radius: 13 });
     c.box(bx, by, 40, 26, { fill: "#fff1c9", to: "#f0a93f", stroke: "#7a4a10", line: 2, radius: 13 });
-    c.text(result.total, bx, by + 3, 40, 14, ink);
+    c.text(shownScore(result), bx, by + 3, 40, 14, ink);
   }
   // Sparks fly off a word as it lands, and a big one gets a cheer.
   if (mineFx?.cells && duel.last?.who === 0) {
@@ -730,6 +731,13 @@ function foePanel(ctx: Ctx, duel: Duel) {
   else if (last?.who === 1) c.paragraph(last.word + "  ·  " + last.points + (classic ? "" : t(" schade", " damage")), 14, 332, 158, 13, red);
 }
 
+/** What is told beforehand: letters and squares, and an enemy's rule against them. */
+const shownScore = (result: Preview) =>
+  result.blocked ? 0 : result.bonuses.some((b) => b.source === "armor") ? Math.round(result.score / 2) : result.score;
+
+const counting = (app: App, now: number) =>
+  app.effects.some((e) => e.kind === "tally" && now < e.start + e.duration);
+
 const bonusName = ({ s }: Ctx, id: string) => s(source(id).name);
 
 function scorePanel(ctx: Ctx, duel: Duel) {
@@ -737,7 +745,8 @@ function scorePanel(ctx: Ctx, duel: Duel) {
   const run = app.saved.run;
   const result = game.currentPreview(app);
   c.panel(720, 6, 174, 258);
-  const last = duel.last?.who === 0 ? duel.last : null;
+  // Not given away while the count is still running.
+  const last = duel.last?.who === 0 && !counting(app, now) ? duel.last : null;
   if (app.pending.length && result) {
     const bad = result.error || result.blocked;
     c.text(t("DIT WOORD", "THIS WORD"), 718, 20, 172, 10, muted);
@@ -745,14 +754,22 @@ function scorePanel(ctx: Ctx, duel: Duel) {
     c.text(word, 718, 36, 172, word.length > 9 ? 16 : 20, bad ? red : cream);
     if (result.error) c.paragraph(s(game.complaint(result)), 726, 78, 156, 12, red);
     else {
-      c.text(result.total, 718, 66, 172, 40, result.blocked ? red : gold);
-      let y = 120;
+      // Only the letters and squares: what your charms add is counted when you play.
+      const halved = result.bonuses.some((b) => b.source === "armor");
+      const extra = result.bonuses.some((b) => b.source !== "armor");
+      c.text(shownScore(result), 718, 66, 172, 40, result.blocked ? red : gold);
+      if (extra && !result.blocked) {
+        const spark = c.image("spark", 826, 70, 30, 30);
+        spark.motion = "pulse";
+        c.text(t("+ bonus!", "+ bonus!"), 718, 112, 172, 11, green);
+      }
+      let y = 130;
       for (const w of result.words.slice(0, 3)) {
         c.text(w.word + "  " + w.score, 718, y, 172, 11, muted);
         y += 15;
       }
-      for (const bonus of result.bonuses.slice(0, 5)) {
-        c.text(bonusName(ctx, bonus.source) + " " + bonus.text, 718, y, 172, 11, green);
+      if (halved) {
+        c.text(bonusName(ctx, "armor") + " ½", 718, y, 172, 11, red);
         y += 15;
       }
       if (result.blocked) c.text(t("Te kort voor deze baas", "Too short for this boss"), 718, y, 172, 11, red);
@@ -811,11 +828,12 @@ function duelScreen(ctx: Ctx) {
     cellSize: BOARD.cell,
   };
   glint(c, app, stage, now);
-  strikes(c, app, stage, now, t, (id) => bonusName(ctx, id));
+  tally(c, app, stage, now, t, (id) => bonusName(ctx, id));
+  strikes(c, app, stage, now, t);
   // The backdrop is the first layer.
   shake(c, c.layers, app, now, 1);
   // Let the last blow land and be seen before the verdict.
-  const landing = app.effects.some((e) => (e.kind === "hit" || e.kind === "hurt") && now < e.start + 700);
+  const landing = counting(app, now) || app.effects.some((e) => (e.kind === "hit" || e.kind === "hurt") && now < e.start + 700);
   if (duel.over && !landing) {
     const won = duel.over === "won";
     c.box(-300, -100, 1500, 900, { fill: "#040d1877" });

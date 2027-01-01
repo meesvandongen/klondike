@@ -65,10 +65,10 @@ export type Sound =
   | "lose"
   | "coin"
   | "ice"
-  | "thud";
+  | "thud" | "tick1" | "tick2" | "tick3" | "tick4" | "tick5";
 
 export interface Effect {
-  kind: "foeTiles" | "mine" | "hit" | "hurt" | "confetti" | "banner" | "info" | "avalanche" | "phoenix" | "glint" | "arm";
+  kind: "foeTiles" | "mine" | "hit" | "hurt" | "confetti" | "banner" | "info" | "avalanche" | "phoenix" | "glint" | "arm" | "tally";
   start: number;
   duration: number;
   value?: string;
@@ -102,6 +102,8 @@ export interface App {
   pointer: { x: number; y: number } | null;
   hovered: { id: number; since: number } | null;
   sounds: Sound[];
+  /** Sounds waiting for their moment. */
+  later: { at: number; name: Sound }[];
   rng: Rng;
   dict: (lang: Lang) => Dictionary;
   cache: { key: string; value: Preview } | null;
@@ -183,6 +185,7 @@ export function newApp(
     pointer: null,
     hovered: null,
     sounds: [],
+    later: [],
     rng: { seed: seed >>> 0 },
     dict,
     cache: null,
@@ -541,12 +544,17 @@ export function play(app: App) {
   clearHands(app);
   const points = result.total;
   effect(app, "mine", 450, { cells });
-  // The blow lands once the word has flown across to its target.
+  // First the count, bonus by bonus; then the blow flies across and lands.
+  const bonuses = duel.last?.bonuses ?? [];
+  const count = fx.tallyTime(bonuses.length);
+  effect(app, "tally", count, {});
+  app.sounds.push("word");
+  bonuses.forEach((_, i) => later(app, fx.bonusAt(i), ("tick" + Math.min(5, i + 1)) as Sound));
   if (duel.mode === "combat") {
-    effect(app, "hit", fx.AFTERMATH + 300, { value: "-" + points, cells, from: before }, fx.FLIGHT.mine);
-    app.sounds.push("thud");
+    effect(app, "hit", fx.AFTERMATH + 300, { value: "-" + points, cells, from: before }, count + fx.FLIGHT.mine);
+    later(app, count, "thud");
   }
-  app.sounds.push(points >= 30 ? "big" : "word");
+  if (points >= 30) later(app, count, "big");
   if (run) run.words++;
   const word = result.words[0].word;
   if (points > stats.bestPoints) {
@@ -557,12 +565,24 @@ export function play(app: App) {
     run.bestPoints = points;
     run.bestWord = word;
   }
-  if (duel.over) finishSound(app, duel);
+  if (duel.over) finishSound(app, duel, count);
 }
 
-function finishSound(app: App, duel: Duel) {
-  app.sounds.push(duel.over === "lost" ? "lose" : "win");
-  if (duel.over === "won") effect(app, "confetti", 2200, {}, duel.mode === "combat" ? fx.FLIGHT.mine : 0);
+/** A sound for further on; the host asks for what is due. */
+function later(app: App, wait: number, name: Sound) {
+  app.later.push({ at: Date.now() + wait, name });
+}
+
+export function due(app: App, now: number) {
+  app.sounds.push(...app.later.filter((x) => x.at <= now).map((x) => x.name));
+  app.later = app.later.filter((x) => x.at > now);
+}
+
+function finishSound(app: App, duel: Duel, wait = 0) {
+  const name = duel.over === "lost" ? "lose" : "win";
+  if (wait) later(app, wait, name);
+  else app.sounds.push(name);
+  if (duel.over === "won") effect(app, "confetti", 2200, {}, duel.mode === "combat" ? wait + fx.FLIGHT.mine : wait);
 }
 
 export function pass(app: App) {

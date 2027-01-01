@@ -1,8 +1,8 @@
-import { findSolvableState } from "../src/klondike/solver";
+import deals from "../src/shared/deals.json";
 
 export const levels = ["easy", "medium", "hard"];
 export const descriptions = {
-  klondike: ["Search for a winnable deal", "Shorter search for a winnable deal", "Random deal"],
+  klondike: ["Gentler winnable deals", "Trickier winnable deals", "Toughest winnable deals"],
   freecell: ["Four free cells", "Two free cells", "One free cell"],
   spider: ["One suit", "Two suits", "Four suits"],
   pyramid: ["Three redeals", "One redeal", "No redeals"],
@@ -58,16 +58,26 @@ export function profile(game, data = {}) {
   };
 }
 
+// The list in deals.json that holds the winnable deals for these settings.
+export function dealList(game, { difficulty, draw }) {
+  const level = levels.indexOf(difficulty);
+  return {
+    klondike: "klondike-draw" + draw + "-" + difficulty,
+    freecell: "freecell-" + [4, 2, 1][level],
+    spider: "spider-" + [1, 2, 4][level],
+    pyramid: "pyramid-" + [3, 1, 0][level],
+    tripeaks: "tripeaks-" + (level < 2 ? "wrap" : "nowrap"),
+  }[game];
+}
+
+// Every solitaire deal comes from a list of seeds proven winnable. Hearts is
+// played against opponents, so its hands stay random.
 export function dealGame(game, rules, options) {
   const level = levels.indexOf(options.difficulty);
   const { draw, targetScore } = options;
-  if (game === "klondike" && level < 2) {
-    const budget = level ? { totalBudgetMs: 800, perAttemptMs: 300 } : {};
-    const deal = findSolvableState({ draw, ...budget });
-    deal.state.startedAt = Date.now();
-    return deal.state;
-  }
+  const seeds = deals[dealList(game, options)];
   return rules.newState({
+    seed: seeds?.[Math.floor(Math.random() * seeds.length)],
     draw,
     targetScore,
     numCells: [4, 2, 1][level],

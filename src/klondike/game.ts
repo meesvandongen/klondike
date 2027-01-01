@@ -42,9 +42,9 @@ function makeDeck(): Card[] {
   return deck;
 }
 
-export function newState(opts: { draw?: number } = {}): KlondikeState {
+export function newState(opts: { draw?: number; seed?: number } = {}): KlondikeState {
   const draw = opts.draw ?? 1;
-  const deck = shuffle(makeDeck());
+  const deck = shuffle(makeDeck(), opts.seed);
 
   const tableau: Card[][] = [[], [], [], [], [], [], []];
   for (let col = 0; col < 7; col++) {

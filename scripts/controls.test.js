@@ -6,11 +6,14 @@ import {
   profile,
   levels,
   dealGame,
+  dealList,
   dropTarget,
   clock,
   flightProgress,
   flightTime,
 } from "../desktop/controls";
+import deals from "../src/shared/deals.json";
+import { variants, prove } from "./find-deals";
 import * as klondike from "../src/klondike/game";
 import * as freecell from "../src/freecell/game";
 import * as spider from "../src/spider/game";
@@ -253,4 +256,29 @@ void test("only the left mouse button and touch can play", () => {
     assert.equal(primaryButton({ button }), false);
     assert.equal(primaryButton({ detail: { button } }), false);
   }
+});
+
+void test("every solitaire setting deals from a list of winnable deals", () => {
+  const used = new Set();
+  for (const game of ["klondike", "freecell", "spider", "pyramid", "tripeaks"])
+    for (const difficulty of levels)
+      for (const draw of [1, 3]) used.add(dealList(game, { difficulty, draw }));
+  assert.deepEqual([...used].sort((a, b) => a.localeCompare(b)), Object.keys(deals).sort((a, b) => a.localeCompare(b)));
+  for (const [name, seeds] of Object.entries(deals)) {
+    assert.ok(seeds.length >= 100, name);
+    assert.equal(new Set(seeds).size, seeds.length, name);
+    // Solve one again, so a change to the rules or the shuffle cannot go unseen.
+    const variant = variants.find((v) => `${name}-`.startsWith(`${v[0]}-`));
+    assert.ok(prove(variant, seeds[0]), name + " seed " + seeds[0]);
+  }
+});
+
+void test("a new game is one of the listed deals", () => {
+  const state = dealGame("freecell", freecell, profile("freecell", { difficulty: "hard" }));
+  const cards = (s) => JSON.stringify(s.tableau);
+  assert.ok(
+    deals["freecell-1"].some(
+      (seed) => cards(freecell.newState({ numCells: 1, seed })) === cards(state),
+    ),
+  );
 });

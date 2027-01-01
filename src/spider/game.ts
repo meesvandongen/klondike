@@ -51,9 +51,9 @@ function makeDeck(suits: SpiderSuits): Card[] {
   return baseMakeDeck({ numDecks: 2, suits: allSuits });
 }
 
-export function newState(opts: { suits?: SpiderSuits } = {}): SpiderState {
+export function newState(opts: { suits?: SpiderSuits; seed?: number } = {}): SpiderState {
   const suits = opts.suits ?? 1;
-  const deck = shuffle(makeDeck(suits));
+  const deck = shuffle(makeDeck(suits), opts.seed);
   const tableau: Card[][] = [[], [], [], [], [], [], [], [], [], []];
   let idx = 0;
   for (let col = 0; col < 10; col++) {

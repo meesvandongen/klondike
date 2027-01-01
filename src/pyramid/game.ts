@@ -65,9 +65,9 @@ export function rankPoint(rank: Rank): number {
   return rankValue(rank);
 }
 
-export function newState(opts: { maxCycles?: number } = {}): PyramidState {
+export function newState(opts: { maxCycles?: number; seed?: number } = {}): PyramidState {
   const maxCycles = Math.max(0, Math.min(3, opts.maxCycles ?? MAX_CYCLES));
-  const deck = shuffle(baseMakeDeck());
+  const deck = shuffle(baseMakeDeck(), opts.seed);
   const pyramid: PyramidCard[] = [];
   for (let i = 0; i < TOTAL; i++) {
     pyramid.push({ ...deck[i], faceUp: true, removed: false });

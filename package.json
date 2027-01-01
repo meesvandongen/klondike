@@ -15,6 +15,7 @@
     "desktop": "pnpm run desktop:bundle && lynxtron .",
     "desktop:build": "pnpm run desktop:bundle && lynxtron-builder --publish never",
     "desktop:bundle": "node desktop/config.cjs && rspeedy build --environment lynx && node scripts/update-build.cjs",
+    "deals": "esbuild scripts/find-deals.js --bundle --platform=node --outfile=desktop/output/find-deals.cjs && node desktop/output/find-deals.cjs",
     "test:controls": "esbuild scripts/controls.test.js --bundle --platform=node --outfile=desktop/output/controls.test.cjs && node desktop/output/controls.test.cjs",
     "test:updates": "node scripts/build-verifier.cjs && node scripts/updates.test.cjs"
   },

@@ -1,6 +1,6 @@
 # Solitaire Suite
 
-Six classic card games — **Klondike**, **FreeCell**, **Spider** (1-suit), **TriPeaks**, **Pyramid** and **Hearts** — built with [Lynxtron](https://lynxjs.org/lynxtron/) on desktop, with the same interface running in the browser through Lynx for Web. All games share an illustrated alpine deck and a twilight mountain table.
+Six classic card games — **Klondike**, **FreeCell**, **Spider** (1-suit), **TriPeaks**, **Pyramid** and **Hearts** — and **Lettertop**, a Dutch and English word roguelike, built with [Lynxtron](https://lynxjs.org/lynxtron/) on desktop, with the same interface running in the browser through Lynx for Web. All games share an illustrated alpine deck and a twilight mountain table.
 
 Each variant ships as its own executable (Klondike.exe / FreeCell.app / etc.) with its own icon and identifier, and the whole suite is also published as a single static website.
 
@@ -14,6 +14,26 @@ Each variant ships as its own executable (Klondike.exe / FreeCell.app / etc.) wi
 | TriPeaks  | Click only         | Chain consecutive ranks                                 |
 | Pyramid   | Click only         | Pair cards summing to 13                                |
 | Hearts    | Click only         | Trick-taking against 3 AI opponents; avoid hearts + Q♠  |
+
+## Lettertop
+
+Climb a mountain with words. Lay them on an 11×11 board against computer
+opponents; your word score is the damage you deal, and theirs costs warmth.
+
+- **Climb**: three regions of branching paths with duels, tough duels, traders,
+  camps and encounters, each ending in a boss with its own house rule.
+- **Build**: 24 charms change how words score, six kinds of special tile join
+  your bag, and six supplies get you out of trouble.
+- **Modes**: new climb, a daily climb (the same mountain for everyone) and a
+  classic duel with a full bag. Reaching the summit unlocks higher altitudes.
+- **Nederlands / English**: interface and dictionary, switchable on the title
+  screen. The dictionaries are built in, so it plays offline.
+
+Rules live in `src/lettertop/`, the renderer in `desktop/word/`.
+`scripts/build-words.cjs` compiles the word lists (OpenTaal and SCOWL, see
+`desktop/WORDLIST-NOTICES.txt`) and `node scripts/lettertop-art.cjs` redraws
+the artwork. Run `pnpm run test:words` for its tests. Sound effects are
+synthesised in the browser; the desktop builds are silent.
 
 ## Layout
 
@@ -43,7 +63,8 @@ GAME=freecell pnpm run desktop
 GAME=klondike pnpm run desktop:build
 ```
 
-Set `GAME` to klondike (default), freecell, spider, tripeaks, pyramid or hearts.
+Set `GAME` to klondike (default), freecell, spider, tripeaks, pyramid, hearts
+or lettertop.
 In PowerShell use `$env:GAME = "spider"` before running the command.
 The bundle goes to `desktop/build` and packaged artifacts to `desktop/release`.
 The build generates electron-builder.yml for Lynxtron Builder.

@@ -1,0 +1,268 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import words from "../desktop/output/words.json";
+import { decode, isWord } from "../src/lettertop/words";
+import { analyse, emptyBoard, premiumAt, CENTER, SIZE } from "../src/lettertop/board";
+import { findMoves } from "../src/lettertop/ai";
+import { charms, foes, events } from "../src/lettertop/content";
+import * as duels from "../src/lettertop/duel";
+import * as runs from "../src/lettertop/run";
+import * as game from "../src/lettertop/game";
+import { view, command, drop, dropAt } from "../src/lettertop/view";
+
+const dicts = { nl: decode(words.nl), en: decode(words.en) };
+const tiles = (text, from = 1) => [...text].map((letter, i) => ({ id: from + i, letter }));
+const across = (text, cell = CENTER) =>
+  tiles(text).map((tile, i) => ({ cell: cell + i, tile, as: tile.letter }));
+
+const app = (lang = "nl") => {
+  const saved = game.restore(null);
+  saved.lang = lang;
+  return game.newApp(saved, (l) => dicts[l], 12345);
+};
+const duelApp = (lang) => {
+  const a = app(lang);
+  game.begin(a, "climb");
+  game.enterRegion(a);
+  game.walk(a, 0);
+  return a;
+};
+// Tap whatever button or label shows this text.
+const press = (a, label) => {
+  const { scene, actions } = view(a, Date.now());
+  const layer = scene.layers.find((l) => l.text === label && l.id != null);
+  assert.ok(layer, "no button " + label);
+  actions[layer.id]();
+};
+
+void test("both dictionaries know inflections and reject nonsense", () => {
+  for (const word of ["HUIS", "HUIZEN", "HUISJE", "GEFIETST", "GELOPEN", "SNEEUW", "IJS"])
+    assert.ok(isWord(dicts.nl, word), word);
+  for (const word of ["HOUSE", "HOUSES", "WALKED", "MOUNTAIN", "QI"])
+    assert.ok(isWord(dicts.en, word), word);
+  for (const word of ["XQZ", "HUIZ", "", "AMSTERDAMXX", "ABC", "KMO", "DPI"]) assert.equal(isWord(dicts.nl, word), false);
+});
+
+void test("the board is symmetric and scores premiums and cross words", () => {
+  for (let cell = 0; cell < SIZE * SIZE; cell++) {
+    assert.equal(premiumAt(cell), premiumAt(SIZE * SIZE - 1 - cell));
+    assert.equal(premiumAt(cell), premiumAt((cell % SIZE) * SIZE + Math.floor(cell / SIZE)));
+  }
+  assert.equal(premiumAt(CENTER), "ST");
+  const board = emptyBoard();
+  const first = analyse(board, across("ZON"), dicts.nl, "nl");
+  assert.equal(first.error, null);
+  assert.equal(first.score, (4 + 1 + 1) * 2);
+  assert.equal(analyse(board, across("ZON", 0), dicts.nl, "nl").error, "center");
+  assert.equal(analyse(board, across("QZX"), dicts.nl, "nl").error, "word");
+  for (const p of across("ZON")) board[p.cell] = { ...p.tile, as: p.as, owner: 0 };
+  assert.equal(analyse(board, across("EN", 0), dicts.nl, "nl").error, "connect");
+  // An E under the N makes "NE" downwards only.
+  const hook = [{ cell: CENTER + 2 + SIZE, tile: { id: 9, letter: "E" }, as: "E" }];
+  const result = analyse(board, hook, dicts.nl, "nl");
+  assert.deepEqual(
+    result.words.map((w) => w.word),
+    ["NE"],
+  );
+});
+
+void test("the opponent only ever proposes legal words, blanks included", () => {
+  for (const lang of ["nl", "en"]) {
+    const board = emptyBoard();
+    let rack = "STERAN?";
+    for (let turn = 0; turn < 4; turn++) {
+      const moves = findMoves(board, tiles(rack, turn * 20), dicts[lang], lang);
+      assert.ok(moves.length, lang + " turn " + turn);
+      for (const move of moves.slice(0, 300)) {
+        const check = analyse(board, move.placements, dicts[lang], lang);
+        assert.equal(check.error, null);
+        assert.equal(check.score, move.score);
+      }
+      const best = moves.reduce((a, b) => (b.score > a.score ? b : a));
+      for (const p of best.placements) board[p.cell] = { ...p.tile, as: p.as, owner: 1 };
+      rack = "AEILNOR";
+    }
+  }
+});
+
+void test("charms add before they multiply", () => {
+  const a = duelApp();
+  const { duel, run } = a.saved;
+  run.charms = ["twins", "breath"];
+  const result = duels.preview(duel, across("BOMEN"), dicts.nl, run, undefined);
+  const plain = duels.preview(duel, across("BOMEN"), dicts.nl, { ...run, charms: [] }, undefined);
+  assert.equal(result.total, plain.total + 10);
+  const double = duels.preview(duel, across("BOOM"), dicts.nl, run, undefined);
+  const base = analyse(duel.board, across("BOOM"), dicts.nl, "nl").score;
+  assert.equal(double.total, Math.round(base * 1.5));
+});
+
+void test("every region's map is connected and ends at its boss", () => {
+  for (let seed = 1; seed <= 200; seed++) {
+    const run = runs.newRun({ seed, lang: "nl", difficulty: "medium" });
+    assert.equal(run.map.length, runs.FLOORS);
+    run.map.slice(0, -1).forEach((floor, f) => {
+      floor.forEach((node) => assert.ok(node.to.length && node.to.every((j) => run.map[f + 1][j])));
+      run.map[f + 1].forEach((_, j) => assert.ok(floor.some((n) => n.to.includes(j))));
+    });
+    assert.deepEqual(
+      run.map.at(-1).map((n) => n.kind),
+      ["boss"],
+    );
+  }
+});
+
+void test("a daily climb is the same mountain and the same letters for everyone", () => {
+  const start = () => {
+    const a = app();
+    game.begin(a, "daily");
+    game.enterRegion(a);
+    game.walk(a, 0);
+    game.pass(a);
+    game.foeMove(a);
+    return [a.saved.run.map, a.saved.duel.rack, a.saved.duel.board];
+  };
+  assert.deepEqual(start(), start());
+});
+
+void test("a climb survives saving, reloading and finishing a duel", () => {
+  const a = duelApp();
+  game.useSupply(a, 0);
+  assert.ok(a.pending.length > 1);
+  game.play(a);
+  assert.equal(a.saved.run.words, 1);
+  const again = game.newApp(game.restore(JSON.parse(JSON.stringify(a.saved))), (l) => dicts[l], 1);
+  game.resume(again);
+  assert.equal(again.screen, "duel");
+  if (!again.saved.duel.over) {
+    const warmth = again.saved.run.warmth;
+    game.foeMove(again);
+    assert.ok(again.saved.run.warmth < warmth);
+    again.saved.duel.foe.hp = 1;
+    game.useSupply(again, 0);
+    // The supply is spent, so type the best word instead.
+    const move = duels.insight(again.saved.duel, dicts.nl, again.saved.run);
+    again.pending = move.placements;
+    game.play(again);
+  }
+  game.settle(again);
+  assert.equal(again.screen, "reward");
+  game.takeReward(again, 0);
+  assert.equal(again.screen, "map");
+  assert.equal(again.saved.duel, null);
+});
+
+void test("typing, dragging and recalling move tiles between rack and board", () => {
+  const a = duelApp();
+  const { duel } = a.saved;
+  duel.rack = tiles("ZONAB?Q", 100);
+  for (const letter of "zon") command(a, "type" + letter);
+  assert.deepEqual(
+    a.pending.map((p) => p.cell),
+    [CENTER, CENTER + 1, CENTER + 2],
+  );
+  command(a, "back");
+  assert.equal(a.pending.length, 2);
+  command(a, "close");
+  assert.equal(a.pending.length, 0);
+  // Drag the first rack tile onto the centre square.
+  const { scene } = view(a, Date.now());
+  const source = scene.layers.find((l) => l.ref?.tile === 100 && l.run);
+  const square = scene.layers.find((l) => l.ref?.pile === "cell" && l.ref.index === CENTER);
+  const target = dropAt(scene.layers, source, square.x + 5, square.y + 5);
+  assert.equal(target.ref.index, CENTER);
+  drop(a, source, target);
+  assert.equal(a.pending[0].tile.id, 100);
+  // A blank asks for its letter first.
+  game.tapRack(a, 105);
+  game.tapCell(a, CENTER + 1);
+  assert.equal(a.modal, "blank");
+  press(a, "E");
+  assert.equal(a.pending[1].as, "E");
+});
+
+void test("swaps are limited in a climb and cost the turn in classic", () => {
+  const a = duelApp();
+  const ids = () => a.saved.duel.rack.map((t) => t.id);
+  const before = ids();
+  game.swap(a);
+  game.tapRack(a, before[0]);
+  game.swap(a);
+  assert.equal(a.saved.duel.swaps, 2);
+  assert.equal(a.saved.duel.toMove, 0);
+  assert.equal(ids().includes(before[0]), false);
+  const classic = app("en");
+  game.begin(classic, "classic");
+  game.swap(classic);
+  game.tapRack(classic, classic.saved.duel.rack[0].id);
+  game.swap(classic);
+  assert.equal(classic.saved.duel.toMove, 1);
+});
+
+void test("classic games run to a finish", () => {
+  const a = app("en");
+  a.saved.difficulty = "easy";
+  game.begin(a, "classic");
+  for (let turn = 0; turn < 200 && !a.saved.duel.over; turn++) {
+    if (a.saved.duel.toMove) game.foeMove(a);
+    else {
+      const move = duels.insight(a.saved.duel, dicts.en);
+      if (move) {
+        a.pending = move.placements;
+        game.play(a);
+      } else game.pass(a);
+    }
+  }
+  assert.ok(a.saved.duel.over);
+  game.settle(a);
+  assert.equal(a.screen, "result");
+});
+
+void test("starting over asks before dropping a climb", () => {
+  const a = duelApp();
+  const first = a.saved.run;
+  game.open(a, "title");
+  press(a, "Nieuwe klim");
+  assert.equal(a.modal, "overwrite");
+  assert.equal(a.saved.run, first);
+  press(a, "Opnieuw");
+  assert.notEqual(a.saved.run, first);
+});
+
+void test("every screen draws in both languages", () => {
+  for (const lang of ["nl", "en"]) {
+    const a = duelApp(lang);
+    const { run } = a.saved;
+    run.charms = charms.slice(0, 8).map((c) => c.id);
+    const show = (screen) => {
+      a.screen = screen;
+      const { scene, actions } = view(a, Date.now());
+      for (const layer of scene.layers) {
+        assert.ok(Number.isFinite(layer.x + layer.y + layer.w + layer.h), screen);
+        assert.ok(!/undefined|NaN/.test(String(layer.text ?? layer.art ?? "")), screen + layer.text);
+        assert.ok(layer.id == null || actions[layer.id], screen);
+      }
+    };
+    for (const modal of ["", "menu", "bag", "abandon", "overwrite"]) {
+      a.modal = modal;
+      show("duel");
+    }
+    a.modal = "";
+    a.saved.reward = runs.winDuel(run, "elite");
+    a.saved.shop = runs.openShop(run);
+    a.saved.camp = runs.openCamp(run);
+    for (const event of events) {
+      a.saved.event = { id: event.id, choice: null, outcome: "" };
+      show("event");
+    }
+    for (const screen of "title help stats collection story map reward shop camp victory defeat".split(" "))
+      show(screen);
+    for (const [region, list] of foes.entries())
+      for (const index of list.keys()) {
+        Object.assign(a.saved.duel.foe, { region, index });
+        show("duel");
+      }
+    a.saved.duel.over = "won";
+    show("result");
+  }
+});

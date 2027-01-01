@@ -30,8 +30,8 @@ inputs.push(hash(fs.readFileSync("desktop/icons/" + game + "/" + icon)));
 if (process.platform === "linux") {
   inputs.push(fs.readFileSync("desktop/linux.py", "utf8").replaceAll("\r\n", "\n"));
   if (fs.existsSync("desktop/art")) {
-    for (const name of fs.readdirSync("desktop/art").sort()) {
-      inputs.push(name, hash(fs.readFileSync("desktop/art/" + name)));
+    for (const name of fs.readdirSync("desktop/art", { recursive: true }).sort()) {
+      if (name.endsWith(".png")) inputs.push(name, hash(fs.readFileSync("desktop/art/" + name)));
     }
   }
 }

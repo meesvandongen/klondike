@@ -1,0 +1,382 @@
+// One word duel: a shared board, two racks, turn by turn.
+import { analyse, emptyBoard, fill } from "./board";
+import type { Analysis, Board, Placement, ScoreRules } from "./board";
+import { bestMove, chooseMove, findMoves, type Skill } from "./ai";
+import { charm, type BossRule, type ScoreContext } from "./content";
+import { fullBag, isVowel, letterValue, type Tile } from "./tiles";
+import type { Dictionary, Lang } from "./words";
+import { int, shuffle, type Rng } from "./rng";
+
+export const RACK = 7;
+
+export interface Bonus {
+  /** A charm, tile or supply id. */
+  source: string;
+  text: string;
+}
+
+export interface LastPlay {
+  who: 0 | 1;
+  word: string;
+  points: number;
+  bonuses: Bonus[];
+  cells: number[];
+}
+
+export interface Duel {
+  mode: "combat" | "classic";
+  lang: Lang;
+  board: Board;
+  rack: Tile[];
+  bag: Tile[];
+  discard: Tile[];
+  foeRack: Tile[];
+  foeBag: Tile[];
+  foe: { region: number; index: number; hp: number; maxHp: number; power: number; skill: Skill };
+  /** Classic mode: points for you and your foe. */
+  scores: [number, number];
+  toMove: 0 | 1;
+  turn: number;
+  swaps: number;
+  scoreless: number;
+  frost: boolean;
+  spark: boolean;
+  roped: boolean;
+  /** A rack tile the Ice King has frozen. */
+  iced: number | null;
+  last: LastPlay | null;
+  note: "" | "avalanche" | "roped" | "foepass" | "phoenix";
+  over: null | "won" | "lost" | "draw";
+}
+
+/** What a climb brings into a duel. */
+export interface Loadout {
+  charms: string[];
+  coins: number;
+  warmth: number;
+  maxWarmth: number;
+  bag: Tile[];
+}
+
+export const has = (loadout: Loadout | undefined, id: string) => !!loadout?.charms.includes(id);
+export const rackSize = (loadout?: Loadout) => (has(loadout, "pack") ? RACK + 1 : RACK);
+
+export function scoreRules(loadout: Loadout | undefined, boss?: BossRule): ScoreRules {
+  return {
+    premiumBonus: has(loadout, "map") ? 1 : 0,
+    silent: boss === "vowels" ? isVowel : undefined,
+    frozen: boss === "ice",
+  };
+}
+
+function draw(duel: Duel, side: 0 | 1, size: number, rng: Rng) {
+  const rack = side ? duel.foeRack : duel.rack;
+  while (rack.length < size) {
+    // Classic games share one bag that runs out.
+    const bag = duel.mode === "classic" || !side ? duel.bag : duel.foeBag;
+    if (!bag.length) {
+      if (duel.mode === "classic") return;
+      if (side) duel.foeBag = shuffle(rng, fullBag(duel.lang, 10000 + int(rng, 1e6)));
+      else if (duel.discard.length) duel.bag = shuffle(rng, duel.discard.splice(0));
+      else return;
+      continue;
+    }
+    rack.push(bag.pop()!);
+  }
+}
+
+export function newDuel(options: {
+  mode: Duel["mode"];
+  lang: Lang;
+  foe: Duel["foe"];
+  rng: Rng;
+  loadout?: Loadout;
+}): Duel {
+  const { mode, lang, foe, rng, loadout } = options;
+  const source = loadout ? loadout.bag.map((t) => ({ ...t })) : fullBag(lang);
+  const duel: Duel = {
+    mode,
+    lang,
+    board: emptyBoard(),
+    rack: [],
+    bag: shuffle(rng, source),
+    discard: [],
+    foeRack: [],
+    foeBag: mode === "combat" ? shuffle(rng, fullBag(lang, 10000)) : [],
+    foe,
+    scores: [0, 0],
+    toMove: 0,
+    turn: 0,
+    swaps: mode === "classic" ? 99 : has(loadout, "compass") ? 5 : 3,
+    scoreless: 0,
+    frost: false,
+    spark: false,
+    roped: false,
+    iced: null,
+    last: null,
+    note: "",
+    over: null,
+  };
+  draw(duel, 0, rackSize(loadout), rng);
+  draw(duel, 1, RACK, rng);
+  return duel;
+}
+
+export interface Preview extends Analysis {
+  /** What the turn is worth after charms and tiles. */
+  total: number;
+  bonuses: Bonus[];
+  blocked: boolean;
+}
+
+export function preview(
+  duel: Duel,
+  placements: Placement[],
+  dict: Dictionary,
+  loadout: Loadout | undefined,
+  boss: BossRule | undefined,
+): Preview {
+  const analysis = analyse(duel.board, placements, dict, duel.lang, scoreRules(loadout, boss));
+  const bonuses: Bonus[] = [];
+  if (analysis.error && analysis.error !== "word")
+    return { ...analysis, total: 0, bonuses, blocked: false };
+  const ctx: ScoreContext = {
+    lang: duel.lang,
+    words: analysis.words.map((w) => w.word),
+    horizontal: analysis.horizontal,
+    placed: placements.map((p) => p.as),
+    rackSize: rackSize(loadout),
+    turn: duel.turn,
+    coins: loadout?.coins ?? 0,
+  };
+  let total = analysis.score;
+  // All seven (or eight) tiles at once.
+  if (placements.length >= RACK) {
+    total += 35;
+    bonuses.push({ source: "bingo", text: "+35" });
+  }
+  const owned = loadout?.charms.map(charm) ?? [];
+  for (const c of owned) {
+    const extra = c.add?.(ctx) ?? 0;
+    if (extra) {
+      total += extra;
+      bonuses.push({ source: c.id, text: "+" + extra });
+    }
+  }
+  for (const p of placements)
+    if (p.tile.enchant === "flame") {
+      total += 12;
+      bonuses.push({ source: "flame", text: "+12" });
+    }
+  for (const c of owned) {
+    const factor = c.times?.(ctx) ?? 1;
+    if (factor !== 1) {
+      total *= factor;
+      bonuses.push({ source: c.id, text: "×" + factor });
+    }
+  }
+  if (duel.spark) {
+    total *= 2;
+    bonuses.push({ source: "spark", text: "×2" });
+  }
+  const blocked = boss === "short" && analysis.words[0].word.length < 3;
+  return { ...analysis, total: blocked ? 0 : Math.round(total), bonuses, blocked };
+}
+
+function lay(duel: Duel, placements: Placement[], who: 0 | 1) {
+  for (const p of placements) duel.board[p.cell] = { ...p.tile, as: p.as, owner: who };
+}
+
+// A crowded or stuck board is swept clean so the duel can go on.
+function sweep(duel: Duel) {
+  if (duel.mode !== "combat" || duel.over) return;
+  if (fill(duel.board) < 0.45 && duel.scoreless < 3) return;
+  for (const tile of duel.board)
+    if (tile?.owner === 0)
+      duel.discard.push({ id: tile.id, letter: tile.letter, enchant: tile.enchant });
+  duel.board = emptyBoard();
+  duel.scoreless = 0;
+  duel.note = "avalanche";
+}
+
+function endClassic(duel: Duel, out: 0 | 1 | null) {
+  const left = (rack: Tile[]) => rack.reduce((n, t) => n + letterValue(duel.lang, t), 0);
+  const mine = left(duel.rack);
+  const theirs = left(duel.foeRack);
+  duel.scores[0] += out === 0 ? theirs : -mine;
+  duel.scores[1] += out === 1 ? mine : -theirs;
+  const [a, b] = duel.scores;
+  duel.over = a > b ? "won" : a < b ? "lost" : "draw";
+}
+
+function checkClassic(duel: Duel) {
+  if (duel.mode !== "classic" || duel.over) return;
+  if (!duel.bag.length && !duel.rack.length) endClassic(duel, 0);
+  else if (!duel.bag.length && !duel.foeRack.length) endClassic(duel, 1);
+  else if (duel.scoreless >= 4) endClassic(duel, null);
+}
+
+/** Apply the player's word. The caller has checked it with `preview`. */
+export function playWord(
+  duel: Duel,
+  placements: Placement[],
+  result: Preview,
+  rng: Rng,
+  loadout?: Loadout,
+) {
+  if (duel.over || duel.toMove !== 0 || result.error) return false;
+  const used = new Set(placements.map((p) => p.tile.id));
+  duel.rack = duel.rack.filter((t) => !used.has(t.id));
+  lay(duel, placements, 0);
+  duel.note = "";
+  duel.scoreless = 0;
+  duel.spark = false;
+  duel.iced = null;
+  duel.last = {
+    who: 0,
+    word: result.words[0].word,
+    points: result.total,
+    bonuses: result.bonuses,
+    cells: placements.map((p) => p.cell),
+  };
+  if (loadout)
+    for (const p of placements) {
+      if (p.tile.enchant === "gold") loadout.coins += 4;
+      if (p.tile.enchant === "frost") duel.frost = true;
+      if (p.tile.enchant === "heart")
+        loadout.warmth = Math.min(loadout.maxWarmth, loadout.warmth + 8);
+    }
+  duel.turn++;
+  if (duel.mode === "combat") {
+    duel.foe.hp = Math.max(0, duel.foe.hp - result.total);
+    if (!duel.foe.hp) duel.over = "won";
+  } else duel.scores[0] += result.total;
+  draw(duel, 0, rackSize(loadout), rng);
+  duel.toMove = 1;
+  checkClassic(duel);
+  return true;
+}
+
+/** Give up the turn: the whole rack goes back and a new one is drawn. */
+export function passTurn(duel: Duel, rng: Rng, loadout?: Loadout) {
+  if (duel.over || duel.toMove !== 0) return;
+  duel.note = "";
+  duel.last = null;
+  duel.iced = null;
+  duel.scoreless++;
+  duel.turn++;
+  if (duel.mode === "combat") redraw(duel, duel.rack.map((t) => t.id), rng, loadout);
+  duel.toMove = 1;
+  sweep(duel);
+  checkClassic(duel);
+}
+
+function redraw(duel: Duel, ids: number[], rng: Rng, loadout?: Loadout) {
+  const out = duel.rack.filter((t) => ids.includes(t.id));
+  duel.rack = duel.rack.filter((t) => !ids.includes(t.id));
+  draw(duel, 0, rackSize(loadout), rng);
+  if (duel.mode === "combat") duel.discard.push(...out);
+  else {
+    duel.bag.push(...out);
+    shuffle(rng, duel.bag);
+    draw(duel, 0, rackSize(loadout), rng);
+  }
+}
+
+/** Swap chosen tiles. Free in a climb (limited), a whole turn in classic. */
+export function swapTiles(duel: Duel, ids: number[], rng: Rng, loadout?: Loadout) {
+  if (duel.over || duel.toMove !== 0 || !ids.length || !duel.swaps) return false;
+  if (duel.mode === "classic" && duel.bag.length < ids.length) return false;
+  redraw(duel, ids, rng, loadout);
+  duel.iced = null;
+  if (duel.mode === "combat") duel.swaps--;
+  else {
+    duel.last = null;
+    duel.scoreless++;
+    duel.turn++;
+    duel.toMove = 1;
+    checkClassic(duel);
+  }
+  return true;
+}
+
+export function foeTurn(
+  duel: Duel,
+  dict: Dictionary,
+  rng: Rng,
+  loadout: Loadout | undefined,
+  boss: BossRule | undefined,
+) {
+  if (duel.over || duel.toMove !== 1) return;
+  duel.toMove = 0;
+  duel.last = null;
+  duel.note = "";
+  if (duel.roped) {
+    duel.roped = false;
+    duel.note = "roped";
+    return;
+  }
+  // Foes never benefit from the player's charms.
+  const rules: ScoreRules = { frozen: boss === "ice" };
+  const moves = findMoves(duel.board, duel.foeRack, dict, duel.lang, rules, duel.foe.skill.reach);
+  const move = chooseMove(moves, duel.foeRack, duel.lang, duel.foe.skill, rng);
+  if (move) {
+    const used = new Set(move.placements.map((p) => p.tile.id));
+    duel.foeRack = duel.foeRack.filter((t) => !used.has(t.id));
+    lay(duel, move.placements, 1);
+    let points = move.score;
+    const bonuses: Bonus[] = [];
+    if (move.placements.length >= RACK) points += 35;
+    if (duel.mode === "combat") {
+      points = Math.max(1, Math.round(points * duel.foe.power));
+      if (duel.frost) {
+        points = Math.ceil(points / 2);
+        bonuses.push({ source: "frost", text: "÷2" });
+      }
+      if (has(loadout, "wool")) {
+        points = Math.max(0, points - 4);
+        bonuses.push({ source: "wool", text: "-4" });
+      }
+      if (loadout) {
+        loadout.warmth = Math.max(0, loadout.warmth - points);
+        if (!loadout.warmth && has(loadout, "phoenix")) {
+          loadout.warmth = 40;
+          loadout.charms = loadout.charms.filter((c) => c !== "phoenix");
+          duel.note = "phoenix";
+        }
+        if (!loadout.warmth) duel.over = "lost";
+      }
+    } else duel.scores[1] += points;
+    duel.frost = false;
+    duel.scoreless = 0;
+    duel.last = {
+      who: 1,
+      word: move.word,
+      points,
+      bonuses,
+      cells: move.placements.map((p) => p.cell),
+    };
+    draw(duel, 1, RACK, rng);
+  } else {
+    duel.scoreless++;
+    duel.note = "foepass";
+    // Put the rack back and try other letters next time.
+    const old = duel.foeRack.splice(0);
+    draw(duel, 1, RACK, rng);
+    if (duel.mode === "classic") {
+      duel.bag.push(...old);
+      shuffle(rng, duel.bag);
+      draw(duel, 1, RACK, rng);
+    }
+  }
+  if (boss === "ice" && duel.rack.length) duel.iced = duel.rack[int(rng, duel.rack.length)].id;
+  sweep(duel);
+  checkClassic(duel);
+}
+
+/** The strongest word the player could play now. */
+export function insight(duel: Duel, dict: Dictionary, loadout?: Loadout, boss?: BossRule) {
+  const rack = duel.rack.filter((t) => t.id !== duel.iced);
+  return bestMove(duel.board, rack, dict, duel.lang, scoreRules(loadout, boss));
+}
+

@@ -15,7 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         platform: [macos-latest, windows-latest]
-        game: [klondike, freecell, spider, tripeaks, pyramid, hearts]
+        game: [klondike, freecell, spider, tripeaks, pyramid, hearts, lettertop]
 
     steps:
       - name: Checkout
@@ -92,7 +92,7 @@ jobs:
         env:
           SOLITAIRE_SMOKE: "1"
         run: |
-          for game in klondike freecell spider tripeaks pyramid hearts; do
+          for game in klondike freecell spider tripeaks pyramid hearts lettertop; do
             GAME=$game pnpm run desktop
           done
 
@@ -105,6 +105,7 @@ jobs:
           if-no-files-found: error
 
       - run: pnpm run test:controls
+      - run: pnpm run test:words
       - run: pnpm run lint
 
       - run: pnpm run build
@@ -185,7 +186,7 @@ jobs:
           fi
           version="v1.3.$GITHUB_RUN_NUMBER"
           installers=(installers/*.zip installers/*.exe)
-          [[ ${#installers[@]} -eq 12 ]]
+          [[ ${#installers[@]} -eq 14 ]]
           node scripts/publish-updates.cjs
           gh release create "$version" --draft --target "$GITHUB_SHA" --title "Solitaire Suite $version" \
             --notes "Download your game’s .exe for Windows or .zip for macOS. Install this version once to receive both game and native updates automatically on future launches. The .bundle files and updates.json are for the updater."

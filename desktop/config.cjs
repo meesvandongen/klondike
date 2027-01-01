@@ -19,6 +19,7 @@ fs.writeFileSync(
       "desktop/output/verifier.cjs",
       "desktop/output/update.json",
       "desktop/output/game.json",
+      ...(game === "lettertop" ? ["desktop/WORDLIST-NOTICES.txt"] : []),
       "desktop/build/*.bundle",
     ],
     mac: {
@@ -42,10 +43,13 @@ fs.writeFileSync(
 
 // Embed the deck in the bundle so native views never depend on network access.
 fs.copyFileSync("desktop/icons/" + game + "/128x128.png", "desktop/output/linux-icon.png");
+// The word game has its own artwork, and dictionaries to compile.
+const folder = game === "lettertop" ? "word/" : "";
+if (folder) require("../scripts/build-words.cjs");
 const artwork = {};
-for (const file of fs.readdirSync("desktop/art")) {
+for (const file of fs.readdirSync("desktop/art/" + folder)) {
   if (!file.endsWith(".png")) continue;
-  artwork[file.slice(0, -4)] =
-    "data:image/png;base64," + fs.readFileSync("desktop/art/" + file, "base64");
+  artwork[folder + file.slice(0, -4)] =
+    "data:image/png;base64," + fs.readFileSync("desktop/art/" + folder + file, "base64");
 }
 fs.writeFileSync("desktop/output/art.json", JSON.stringify(artwork));

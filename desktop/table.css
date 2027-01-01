@@ -23,3 +23,7 @@
   height: 1px;
   background-color: #344b60;
 }
+.line {
+  white-space: nowrap;
+  overflow: visible;
+}

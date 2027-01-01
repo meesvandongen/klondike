@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import words from "../desktop/output/words.json";
-import { decode, isWord } from "../src/lettertop/words";
+import { decode, isFamiliar, isWord } from "../src/lettertop/words";
 import { analyse, emptyBoard, premiumAt, CENTER, SIZE } from "../src/lettertop/board";
-import { findMoves } from "../src/lettertop/ai";
+import { chooseMove, findMoves } from "../src/lettertop/ai";
 import { charms, foes } from "../src/lettertop/content";
 import * as duels from "../src/lettertop/duel";
 import * as runs from "../src/lettertop/run";
@@ -83,6 +83,24 @@ void test("the opponent only ever proposes legal words, blanks included", () => 
       for (const p of best.placements) board[p.cell] = { ...p.tile, as: p.as, owner: 1 };
       rack = "AEILNOR";
     }
+  }
+});
+
+void test("the opponent sticks to words you are likely to know", () => {
+  // Correct Dutch, and yours to play, but hardly anyone knows them.
+  for (const word of ["SUI", "LUES", "OKAPI"]) {
+    assert.ok(isWord(dicts.nl, word), word);
+    assert.equal(isFamiliar(dicts.nl, word), false, word);
+  }
+  for (const word of ["HUIS", "FIETS", "LAWINE", "EI"]) assert.ok(isFamiliar(dicts.nl, word), word);
+  // Cross words count too.
+  const board = emptyBoard();
+  for (const p of across("HUIS")) board[p.cell] = { ...p.tile, as: p.as, owner: 0 };
+  const moves = findMoves(board, tiles("SUINERA", 50), dicts.nl, "nl");
+  for (const sharpness of [0.1, 0.5, 1]) {
+    const move = chooseMove(moves, tiles("SUINERA", 50), "nl", { sharpness, reach: 11 }, { seed: 3 });
+    const played = analyse(board, move.placements, dicts.nl, "nl");
+    for (const { word } of played.words) assert.ok(isFamiliar(dicts.nl, word), word);
   }
 });
 

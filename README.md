@@ -32,7 +32,8 @@ opponents; your word score is the damage you deal, and theirs costs warmth.
 
 Rules live in `src/lettertop/`, the renderer in `desktop/word/`.
 `scripts/build-words.cjs` compiles the word lists (OpenTaal and SCOWL, see
-`desktop/WORDLIST-NOTICES.txt`) and `node scripts/lettertop-art/index.cjs` redraws
+`desktop/WORDLIST-NOTICES.txt`). The computer only plays familiar words, listed
+for Dutch in `desktop/familiar-nl.txt` (see `scripts/familiar-words.py`), and `node scripts/lettertop-art/index.cjs` redraws
 the artwork. The typefaces are Baloo 2 and Nunito (SIL OFL, see
 `desktop/art/word/FONT-LICENSES.txt`). Run `pnpm run test:words` for its tests. Sound effects are
 synthesised in the browser; the desktop builds are silent.

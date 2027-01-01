@@ -2,7 +2,7 @@
 // and Jacobson), then one is chosen to match the opponent's skill.
 import { analyse, isEmpty, CENTER, SIZE } from "./board";
 import type { Board, Placement, ScoreRules } from "./board";
-import { child, COMMON, END, LAST, type Dictionary, type Lang } from "./words";
+import { child, END, isFamiliar, LAST, type Dictionary, type Lang } from "./words";
 import type { Tile } from "./tiles";
 import { valueOf } from "./tiles";
 import { next, type Rng } from "./rng";
@@ -20,7 +20,6 @@ export interface Skill {
   /** Longest word this opponent thinks of. */
   reach: number;
   /** Sticks to everyday words. */
-  plain: boolean;
 }
 
 const ANY = (1 << 26) - 1;
@@ -103,7 +102,7 @@ export function findMoves(
           else if (anchor(cell)) reachable = true;
         }
         if (!reachable) continue;
-        extend(cellAt, start, start, dict.root, "", false, true, allowed, anchor);
+        extend(cellAt, start, start, dict.root, "", false, allowed, anchor);
       }
     }
   }
@@ -115,7 +114,6 @@ export function findMoves(
     node: number,
     word: string,
     anchored: boolean,
-    common: boolean,
     allowed: Int32Array,
     anchor: (cell: number) => boolean,
   ) {
@@ -126,8 +124,8 @@ export function findMoves(
       const spelled = word + letter;
       const done = at + 1 >= SIZE || !board[cellAt(at + 1)];
       if (edge & END && linked && done && placed.length && spelled.length > 1)
-        record(spelled, !!(edge & COMMON));
-      extend(cellAt, start, at + 1, edge >>> 8, spelled, linked, common, allowed, anchor);
+        record(spelled);
+      extend(cellAt, start, at + 1, edge >>> 8, spelled, linked, allowed, anchor);
     };
     if (here) {
       const edge = child(dict, node, here.as.charCodeAt(0) - 65);
@@ -163,7 +161,7 @@ export function findMoves(
     }
   }
 
-  function record(word: string, common: boolean) {
+  function record(word: string) {
     // A single tile can be found twice, once per direction.
     const key = placed
       .map((p) => p.cell + p.as + p.tile.id)
@@ -172,6 +170,7 @@ export function findMoves(
     if (moves.has(key)) return;
     const result = analyse(board, placed, dict, lang, rules);
     if (result.error) return;
+    const common = result.words.every((w) => isFamiliar(dict, w.word));
     moves.set(key, { placements: [...placed], word, score: result.score, common });
   }
 
@@ -205,14 +204,11 @@ export function chooseMove(
   skill: Skill,
   rng: Rng,
 ): Move | undefined {
-  let pool = moves;
-  if (skill.plain) {
-    const everyday = moves.filter((m) => m.common);
-    if (everyday.length) pool = everyday;
-  }
+  // An opponent never plays a word you are unlikely to know, at any strength.
+  const pool = moves.filter((m) => m.common);
   if (!pool.length) return;
   const rank = (m: Move) =>
-    m.score + (skill.sharpness > 0.85 ? leave(rack, m, lang) * 0.6 : 0) + (m.common ? 0.25 : 0);
+    m.score + (skill.sharpness > 0.85 ? leave(rack, m, lang) * 0.6 : 0);
   const sorted = pool.map((m) => [rank(m), m] as const).sort((a, b) => b[0] - a[0]);
   // Weaker opponents settle for a word further down the list.
   const slack = 1 - skill.sharpness;
@@ -220,7 +216,7 @@ export function chooseMove(
   return sorted[Math.min(sorted.length - 1, at)][1];
 }
 
-/** The strongest play, used by the Insight supply. */
+/** The strongest play with familiar words, or failing that any: the hint. */
 export function bestMove(
   board: Board,
   rack: Tile[],
@@ -228,8 +224,10 @@ export function bestMove(
   lang: Lang,
   rules: ScoreRules = {},
 ): Move | undefined {
+  const moves = findMoves(board, rack, dict, lang, rules);
+  const familiar = moves.filter((m) => m.common);
   let best: Move | undefined;
-  for (const move of findMoves(board, rack, dict, lang, rules))
+  for (const move of familiar.length ? familiar : moves)
     if (!best || move.score > best.score) best = move;
   return best;
 }

@@ -7,6 +7,7 @@ export const pages: { title: Text; lines: Text[] }[] = [
       ["Leg woorden van links naar rechts of van boven naar beneden.", "Lay words left to right or top to bottom."],
       ["Het eerste woord gaat over de ster in het midden. Daarna sluit elk woord aan.", "The first word covers the star in the middle. Every later word connects."],
       ["Alle nieuwe kruiswoorden moeten ook bestaan.", "Every new crossing word must exist too."],
+      ["Je tegenstander speelt alleen bekende woorden. Jij mag alles uit de woordenlijst.", "Your opponent plays only familiar words. You may play anything in the list."],
       ["2L en 3L vermenigvuldigen een letter, 2W en 3W het hele woord.", "2L and 3L multiply a letter, 2W and 3W the whole word."],
       ["Sleep stenen naar het bord, of tik een steen en dan een vakje.", "Drag tiles to the board, or tap a tile and then a square."],
       ["Tik eerst een leeg vakje om te typen. Nog eens tikken draait de richting.", "Tap an empty square to type. Tap it again to turn."],

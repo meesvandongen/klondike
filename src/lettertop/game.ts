@@ -269,7 +269,6 @@ export function startClassic(app: App) {
       skill: {
         sharpness: [0.3, 0.65, 1][level],
         reach: [6, 8, 11][level],
-        plain: level === 0,
       },
     },
   });

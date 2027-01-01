@@ -1,5 +1,5 @@
 // A dictionary as a minimal word graph (see scripts/build-words.cjs).
-// Each edge is one number: letter · ends a word · everyday word · last · child.
+// Each edge is one number: letter · ends a word · familiar word · last · child.
 export type Lang = "nl" | "en";
 
 export interface Dictionary {
@@ -54,6 +54,11 @@ function find(dict: Dictionary, word: string): number {
     node = edge >>> 8;
   }
   return edge;
+}
+
+/** One most people know, as opposed to merely correct. */
+export function isFamiliar(dict: Dictionary, word: string): boolean {
+  return !!(find(dict, word) & COMMON);
 }
 
 /** Words are upper case A–Z. */

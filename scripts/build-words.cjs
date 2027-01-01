@@ -62,14 +62,20 @@ function parseAffixes(aff) {
   return rules;
 }
 
-// Returns word → whether it is an everyday (dictionary headword) form.
+// Words most people know. The opponent plays only these; you may play any word.
+// See scripts/familiar-words.py for the Dutch list; English uses SCOWL's sizes.
+const familiarList = path.join(__dirname, "../desktop/familiar-nl.txt");
+const englishPairs = new Set("ah am an as at be by do go ha he hi if in is it me my no of oh on or so to up us we".split(" "));
+
+// Returns word → whether it is a familiar one.
 function dutch() {
   const dir = path.dirname(require.resolve("dictionary-nl"));
   const rules = parseAffixes(fs.readFileSync(path.join(dir, "index.aff"), "utf8"));
   const words = new Map();
-  const add = (word, common) => {
+  const familiar = new Set(fs.readFileSync(familiarList, "utf8").split(/\s+/));
+  const add = (word) => {
     const value = plain(word);
-    if (playable(value, "nl") && !abbreviations.has(value)) words.set(value, common || words.get(value) || false);
+    if (playable(value, "nl") && !abbreviations.has(value)) words.set(value, familiar.has(value));
   };
   const apply = (word, rule) => {
     if (!rule.match.test(word)) return;
@@ -87,16 +93,16 @@ function dutch() {
     const flags = flagText.match(/../g) ?? [];
     // Forbidden, case-locked, offensive or only valid inside a compound.
     if (flags.some((f) => ["Fw", "Kc", "NS", "Cx", "Wn"].includes(f))) continue;
-    add(word, word.length <= 9);
+    add(word);
     for (const flag of flags)
       for (const rule of rules.get(flag) ?? []) {
         const derived = apply(word, rule);
         if (!derived || rule.more.includes("Cx")) continue;
-        add(derived, false);
+        add(derived);
         for (const next of rule.more)
           for (const second of rules.get(next) ?? []) {
             const twice = apply(derived, second);
-            if (twice) add(twice, false);
+            if (twice) add(twice);
           }
       }
   }
@@ -112,12 +118,12 @@ function english() {
       for (const word of JSON.parse(fs.readFileSync(file, "utf8")))
         if (playable(word, "en")) words.set(word, level <= 35 || words.get(word) || false);
     }
-  for (const word of pairs.en.split(" ")) words.set(word, words.get(word) ?? true);
+  for (const word of pairs.en.split(" ")) words.set(word, englishPairs.has(word));
   return words;
 }
 
 // Minimal acyclic word graph, one 32-bit word per edge:
-// letter (5 bits) · ends a word · everyday word · last edge · child (24 bits).
+// letter (5 bits) · ends a word · familiar word · last edge · child (24 bits).
 function compile(words) {
   const root = { edges: new Map() };
   for (const [word, common] of words) {
@@ -159,7 +165,11 @@ function compile(words) {
 
 const out = path.join(__dirname, "../desktop/output");
 const target = path.join(out, "words.json");
-if (!fs.existsSync(target) || fs.statSync(target).mtimeMs < fs.statSync(__filename).mtimeMs) {
+const newest = Math.max(
+  fs.statSync(__filename).mtimeMs,
+  fs.existsSync(familiarList) ? fs.statSync(familiarList).mtimeMs : 0,
+);
+if (!fs.existsSync(target) || fs.statSync(target).mtimeMs < newest) {
   fs.mkdirSync(out, { recursive: true });
   const lists = { nl: dutch(), en: english() };
   const data = {};

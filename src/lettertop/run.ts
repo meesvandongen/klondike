@@ -90,11 +90,10 @@ export function foeFor(run: Run): Duel["foe"] {
     index: run.route[region][step],
     hp: health,
     maxHp: health,
-    power: ([0.46, 0.53, 0.62][region] + boss * 0.03) * [0.78, 1, 1.07][level + 1],
+    power: ([0.49, 0.56, 0.66][region] + boss * 0.03) * [0.74, 1, 1.05][level + 1],
     skill: {
       sharpness: Math.max(0.05, Math.min(1, sharpness)),
       reach: Math.max(4, Math.min(11, [5, 6, 7][region] + boss + level)),
-      plain: region + level < 2,
     },
   };
 }

@@ -594,16 +594,11 @@ void test("the count adds your bonuses one at a time up to the total", () => {
   assert.deepEqual(runningTotals(10, [{ text: "+12" }, { text: "+1" }, { text: "×2" }, { text: "½" }]), [22, 23, 46, 23]);
 });
 
-void test("only one copy of a magic letter is promised to the opening rack", () => {
+void test("magic tiles are not promised to the rack; only kept tiles are", () => {
   const run = runs.newRun({ seed: 5, lang: "nl", difficulty: "medium" });
-  // As left by older rules and the workbench: four buffed Ns.
-  run.bag.filter((t) => t.letter === "N").slice(0, 4).forEach((t) => (t.enchant = "echo"));
-  let total = 0;
-  for (let i = 0; i < 40; i++) {
-    const held = runs.startDuel(run).rack.filter((t) => t.enchant === "echo").length;
-    assert.ok(held >= 1);
-    total += held;
-  }
-  // The other three turn up only now and then.
-  assert.ok(total < 80);
+  run.bag.find((t) => t.letter === "N").enchant = "echo";
+  let held = 0;
+  for (let i = 0; i < 40; i++)
+    if (runs.startDuel(run).rack.some((t) => t.enchant)) held++;
+  assert.ok(held > 0 && held < 20);
 });

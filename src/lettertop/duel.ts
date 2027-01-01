@@ -86,20 +86,6 @@ function draw(duel: Duel, side: 0 | 1, size: number, rng: Rng) {
   }
 }
 
-// Tiles are drawn from the end, so the promised ones go there: every tile you
-// keep, and one of each magic letter. Copies of it come up by chance.
-function openingLast(bag: Tile[]) {
-  const magic = (t: Tile) => (t.enchant ? t.letter + " " + t.enchant : "");
-  const promised = new Set(bag.filter((t) => t.keep));
-  const covered = new Set([...promised].map(magic));
-  for (const tile of bag)
-    if (tile.enchant && !covered.has(magic(tile))) {
-      covered.add(magic(tile));
-      promised.add(tile);
-    }
-  return [...bag.filter((t) => !promised.has(t)), ...bag.filter((t) => promised.has(t))];
-}
-
 export function newDuel(options: {
   mode: Duel["mode"];
   lang: Lang;
@@ -114,7 +100,8 @@ export function newDuel(options: {
     lang,
     board: emptyBoard(),
     rack: [],
-    bag: openingLast(shuffle(rng, source)),
+    // Tiles are drawn from the end, so kept ones go there.
+    bag: shuffle(rng, source).sort((a, b) => Number(!!a.keep) - Number(!!b.keep)),
     discard: [],
     foeRack: [],
     foeBag: mode === "combat" ? shuffle(rng, fullBag(lang, 10000)) : [],

@@ -39,7 +39,7 @@ export interface Duel {
   turn: number;
   swaps: number;
   scoreless: number;
-  /** The next attack is halved. */
+  /** The next attack is stopped. */
   chilled?: boolean;
   /** A rack tile the Ice King has frozen. */
   iced: number | null;
@@ -98,8 +98,8 @@ export function newDuel(options: {
     lang,
     board: emptyBoard(),
     rack: [],
-    // Tiles are drawn from the end, so kept ones go there.
-    bag: shuffle(rng, source).sort((a, b) => Number(!!a.keep) - Number(!!b.keep)),
+    // Tiles are drawn from the end, so kept and magic ones go there.
+    bag: shuffle(rng, source).sort((a, b) => Number(!!(a.keep || a.enchant)) - Number(!!(b.keep || b.enchant))),
     discard: [],
     foeRack: [],
     foeBag: mode === "combat" ? shuffle(rng, fullBag(lang, 10000)) : [],
@@ -333,8 +333,8 @@ export function foeTurn(
       // Its temper grows by one every turn, up to a limit.
       if (boss === "rage" || boss === "storm") points += Math.min(8, Math.floor(duel.turn / 2));
       if (duel.chilled) {
-        points = Math.ceil(points / 2);
-        bonuses.push({ source: "frost", text: "½" });
+        points = 0;
+        bonuses.push({ source: "frost", text: "0" });
       }
       if (has(loadout, "wool")) {
         points = Math.max(0, points - 2);

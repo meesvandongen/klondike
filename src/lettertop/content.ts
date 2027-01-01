@@ -65,9 +65,9 @@ export const charms: Charm[] = [
 export const charm = (id: string) => charms.find((c) => c.id === id)!;
 
 export const enchants: Record<Enchant, { name: Text; text: Text }> = {
-  sharp: { name: ["Geslepen steen", "Honed tile"], text: ["+3 letterwaarde", "+3 letter value"] },
+  sharp: { name: ["Geslepen steen", "Honed tile"], text: ["+6 letterwaarde", "+6 letter value"] },
   heart: { name: ["Hartsteen", "Heart tile"], text: ["Herstelt 10 warmte als je hem legt", "Restores 10 warmth when played"] },
-  frost: { name: ["Vriessteen", "Frost tile"], text: ["Halveert de volgende aanval", "Halves the next attack"] },
+  frost: { name: ["Vriessteen", "Frost tile"], text: ["Houdt de volgende aanval tegen", "Stops the next attack"] },
   flame: { name: ["Vlamsteen", "Flame tile"], text: ["+12 schade", "+12 damage"] },
   echo: { name: ["Echosteen", "Echo tile"], text: ["Je hele beurt telt dubbel", "Your whole turn counts twice"] },
 };

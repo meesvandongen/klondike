@@ -34,10 +34,12 @@ const values: Record<Lang, Record<string, number>> = { nl: {}, en: {} };
 for (const lang of ["nl", "en"] as const)
   for (const { letter, value } of parse(table[lang])) values[lang][letter] = value;
 
+const SHARP = 6;
+
 export function letterValue(lang: Lang, tile: Tile): number {
   // A blank scores nothing, whatever letter it stands for.
   const base = tile.letter === "?" ? 0 : values[lang][tile.letter];
-  return tile.enchant === "sharp" ? base + 3 : base;
+  return tile.enchant === "sharp" ? base + SHARP : base;
 }
 
 export function valueOf(lang: Lang, letter: string): number {

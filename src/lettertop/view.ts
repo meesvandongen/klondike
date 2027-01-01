@@ -850,7 +850,7 @@ function giftLooks(ctx: Ctx, run: Run, gift: Gift) {
   }
   if (gift.kind === "tile") {
     const magic = enchants[gift.enchant];
-    return { kind: t("Magische stenen", "Magic tiles"), name: s(magic.name), about: s(magic.text) + ". " + t("Voor een steen die je al hebt.", "For a tile you already have."), art: "tile_" + gift.enchant };
+    return { kind: t("Magische stenen", "Magic tiles"), name: s(magic.name), about: s(magic.text) + ". " + t("Ligt elk duel in je rek.", "On your rack every duel."), art: "tile_" + gift.enchant };
   }
   if (gift.kind === "cocoa")
     return { kind: t("Uitrusten", "Rest"), name: t("Warme Chocolademelk", "Hot Cocoa"), about: t("Herstel " + runs.cocoaAmount(run) + " warmte.", "Restore " + runs.cocoaAmount(run) + " warmth."), art: "supply_cocoa" };
@@ -893,7 +893,7 @@ function alphabet(ctx: Ctx, enchant: Enchant, letters: string[]) {
     c.text(have + t("× in je tas", "× in your bag"), x - 20, 360, 124, 13, muted, id);
     c.hover(id, { lift: 6, halo: true });
   });
-  c.text(t("Eén van deze stenen in je tas krijgt de magie.", "One of these tiles in your bag gets the magic."), 150, 440, 600, 14, cream);
+  c.text(t("Eén van deze stenen krijgt de magie en ligt elk duel meteen in je rek.", "One of these tiles gets the magic and starts on your rack every duel."), 150, 440, 600, 14, cream);
 }
 
 /** Every tile you carry; the workshop asks for one here. */

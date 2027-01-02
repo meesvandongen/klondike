@@ -165,7 +165,7 @@ export function statesOf(duel: Duel, loadout?: Loadout, enchant?: Enchant): Stat
     warmthLow: !!loadout && loadout.warmth < loadout.maxWarmth * 0.4,
     warmthFull: !!loadout && loadout.warmth >= loadout.maxWarmth,
     foeBelowHalf: duel.mode === "combat" && duel.foe.hp < duel.foe.maxHp / 2,
-    smallBag: !!loadout && loadout.bag.length <= 40,
+    smallBag: !!loadout && loadout.bag.length <= 90,
     amulets: loadout?.charms.length ?? 0,
     snowball: loadout?.snowball ?? 0,
   };

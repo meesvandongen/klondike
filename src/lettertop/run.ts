@@ -4,7 +4,7 @@
 import type { Moment } from "./conditions";
 import { charms, enchantIds, foes } from "./content";
 import { newDuel, type Duel, type Loadout } from "./duel";
-import { starterBag, type Enchant, type Tile } from "./tiles";
+import { fullBag, type Enchant, type Tile } from "./tiles";
 import { hash, next, sample, shuffle, type Rng } from "./rng";
 import type { Lang } from "./words";
 
@@ -95,7 +95,7 @@ export function newRun(options: {
     hints: HINTS,
     warmth: maxWarmth,
     maxWarmth,
-    bag: starterBag(lang),
+    bag: fullBag(lang, 1),
     words: 0,
     bestWord: "",
     bestPoints: 0,

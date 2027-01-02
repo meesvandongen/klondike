@@ -10,22 +10,24 @@ const MIN = 2;
 const MAX = 11; // The board is 11 squares wide.
 
 // Two-letter words are curated: the source lists hold many abbreviations.
+// Every real Dutch word belongs here, however rare.
 const pairs = {
-  nl: "ad af ah al as at au bh bi da de do eb ee eg ei el em en er es ex fa ga ge ha he hi ho hu id ij ik in is ja je jo ka la ma me mi na nu of oh om op os pa pi re sa si so te tv ui uk uw we ze zo",
+  nl: "aa ad af ah ai al ar as at au ba bh bi da de do eb ee eg eh ei el em en er es ex fa ga ge go ha he hi hm ho hu id ij ik in is ja je jo ju ka ki la ma me mi mu na nu of oh oi om op os pa pi po ra re sa si so te ti tv ud uh ui uk uw va we wo yo ze zo",
   en: "aa ab ad ae ag ah ai al am an ar as at aw ax ay ba be bi bo da de do ed ef eh el em en er es et ex fa fe go ha he hi hm ho id if in is it jo ka ki la li lo ma me mi mm mo mu my na ne no nu od oe of oh om on op or os ow ox oy pa pe pi qi re sh si so ta ti uh um un up us ut we wo xi xu ya ye yo za",
 };
 
 // Lower-case abbreviations in the Dutch source, which are not playable words.
 const abbreviations = new Set(
   (
-    "abc abt ach adi aed afa aft aio aju aki alg alk als_ apa apo ara art aso ast ata atb atv aug ava " +
-    "avo aya bbq bed_ bef bh bic bio blo bob_ bov bso btw bvo cai cao cbs cd cel_ ces chi_ cif col_ " +
-    "cue_ cum cv dec deo dep des_ det dia_ dpi dra dub_ eau ecu ede eed_ emo emt ent_ epa epi_ epo erg_ " +
+    "abc abt adi aed afa aft aio aki alg alk als_ apa apo art ata atb atv aug ava " +
+    "avo aya bbq bed_ bef bh bic blo bob_ bov bso btw bvo cai cao cbs cd cel_ ces chi_ cif col_ " +
+    "cue_ cum cv dec deo dep des_ det dia_ dpi dra dub_ eau ede eed_ emt ent_ epa epi_ erg_ " +
     "esp fax_ feb fte gay_ gft ggo ghi goa god_ goh gps hbo hic hiv ino ins int ipa isp ito iva " +
-    "kca kea kmo lab_ lat_ law lbo lbs lev lex lic lio lis lno lob_ loc lou ltd mavo mbo mia mic mix_ " +
-    "mms nae nat_ naw ngo nov obi obs ocd oio ole pc pda pdf pet_ plu pre pro_ pub_ rio sar sas sec_ " +
-    "sep sis sma sms soa sof sus sw tbc tbs tia tv_ uit_ uni_ ups_ upt ure uso uvi vla_ vlo vso vut " +
-    "vwo wao wc web_ wia wo zbo zzp"
+    "kca kea kmo lab_ lat_ law lbo lbs lex lic lio lis lno lob_ loc lou ltd mavo mbo mia mic mix_ " +
+    "mms nae nat_ naw ngo nov obs ocd oio ole pc pda pdf pet_ plu pro_ pub_ rio sar sec_ " +
+    "sep sma sms soa sof sus sw tbc tbs tia tv_ uit_ uni_ ups_ upt ure uso uvi vla_ vlo vso vut " +
+    "vwo wao wc web_ wia wo zbo zzp " +
+    "adv anw apk azc casu ecg eeg ivf lso lto ov ozb uhd uv vbo vmbo"
   )
     .split(" ")
     .filter((word) => !word.endsWith("_")),
@@ -40,7 +42,7 @@ const plain = (word) =>
 function playable(word, lang) {
   if (!/^[a-z]+$/.test(word) || word.length < MIN || word.length > MAX) return false;
   if (word.length === 2) return pairs[lang].split(" ").includes(word);
-  return /[aeiouy]/.test(word);
+  return /[aeiouy]/.test(word) || /^(brr|pst|sst|psst|mmm)$/.test(word);
 }
 
 function parseAffixes(aff) {
@@ -91,8 +93,9 @@ function dutch() {
     // Skip names and abbreviations, which keep their capitals.
     if (!word || word !== word.toLowerCase()) continue;
     const flags = flagText.match(/../g) ?? [];
-    // Forbidden, case-locked, offensive or only valid inside a compound.
-    if (flags.some((f) => ["Fw", "Kc", "NS", "Cx", "Wn"].includes(f))) continue;
+    // Misspellings, slurs, or only valid inside a compound. Words the source
+    // merely keeps in lower case (months, feasts, peoples) are playable.
+    if (flags.some((f) => ["Fw", "NS", "Cx", "Wn"].includes(f))) continue;
     add(word);
     for (const flag of flags)
       for (const rule of rules.get(flag) ?? []) {

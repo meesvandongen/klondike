@@ -10,7 +10,7 @@ import { int, shuffle, type Rng } from "./rng";
 export const RACK = 7;
 
 export interface Bonus {
-  /** A charm id, "bingo" or "long". */
+  /** A charm id, or a feat: "many", "bingo", "long" or "words". */
   source: string;
   text: string;
 }
@@ -122,14 +122,17 @@ export function newDuel(options: {
 }
 
 /**
- * What everyone gets for the hard things, upgraded or not: emptying the rack in
- * one turn, and making a word longer than the rack.
+ * What everyone gets for the hard things, upgraded or not: laying most or all of
+ * the rack in one turn, making a word longer than the rack, and making three
+ * words or more at once.
  */
 function feats(placed: number, words: string[]): { source: string; points: number }[] {
   const found = [];
+  if (placed === RACK - 1) found.push({ source: "many", points: 15 });
   if (placed >= RACK) found.push({ source: "bingo", points: placed > RACK ? 50 : 35 });
   const longest = Math.max(0, ...words.map((w) => w.length));
   if (longest > RACK) found.push({ source: "long", points: (longest - RACK) * 10 });
+  if (words.length > 2) found.push({ source: "words", points: (words.length - 2) * 10 });
   return found;
 }
 
@@ -336,12 +339,14 @@ export function foeTurn(
   const moves = findMoves(duel.board, duel.foeRack, dict, duel.lang, rules, duel.foe.skill.reach);
   const move = chooseMove(moves, duel.foeRack, duel.lang, duel.foe.skill, rng);
   if (move) {
+    // Every word the move makes, read before its tiles are on the board.
+    const words = analyse(duel.board, move.placements, dict, duel.lang, rules).words.map((w) => w.word);
     const used = new Set(move.placements.map((p) => p.tile.id));
     duel.foeRack = duel.foeRack.filter((t) => !used.has(t.id));
     lay(duel, move.placements, 1);
     let points = move.score;
     const bonuses: Bonus[] = [];
-    for (const feat of feats(move.placements.length, [move.word])) points += feat.points;
+    for (const feat of feats(move.placements.length, words)) points += feat.points;
     if (duel.mode === "combat") {
       points = Math.max(1, Math.round(points * duel.foe.power));
       // Its temper grows by one every turn, up to a limit.

@@ -624,3 +624,17 @@ void test("long words and a full rack earn a bonus, upgraded or not", () => {
     ["long", "+10"],
   ]);
 });
+
+void test("six tiles earn a bonus, and so do three words at once", () => {
+  const run = runs.newRun({ seed: 3, lang: "nl", difficulty: "easy" });
+  const duel = runs.startDuel(run, 0);
+  const bonus = (placements) =>
+    duels
+      .preview(duel, placements, dicts.nl, { ...run, charms: [] }, undefined)
+      .bonuses.map((b) => [b.source, b.text]);
+  assert.deepEqual(bonus(across("BOEKER", CENTER - 5)), [["many", "+15"]]);
+  // With AS lying above, EN laid below it reads AE and SN too: three words.
+  duel.board[CENTER] = { id: 90, letter: "A", as: "A" };
+  duel.board[CENTER + 1] = { id: 91, letter: "S", as: "S" };
+  assert.deepEqual(bonus(across("EN", CENTER + 11)), [["words", "+10"]]);
+});

@@ -100,4 +100,36 @@ module.exports = () => {
     b += l.bird(330, 300, 1.5, "#4a3a63") + l.bird(390, 330, 1, "#4a3a63") + l.bird(1080, 250, 1.2, "#4a3a63");
     return b + vignette();
   });
+  reseed(59);
+  picture("bg_aurora", () => {
+    let b = sky(["#07051c", "#141048", "#1c2f66", "#1f5a6a", "#3f8a78"]);
+    b += l.stars(W, 520, 520);
+    // Curtains of light hanging right across the sky.
+    for (const [y, color, shift] of [[90, "#3dffb0", 0.4], [170, "#a968ff", 2.3], [250, "#36d6ff", 4.1]]) {
+      b += soft(repeat(150, (i) => {
+        const x = (i / 150) * W;
+        const yy = y + Math.sin(x / 160 + shift) * 80 + Math.sin(x / 53 + shift) * 20;
+        return rect(x, yy - between(90, 200), between(7, 16), between(110, 230), 5, linear([[color, 0, 0], [color, 0.8, 0.34], [color, 1, 0]]));
+      }), 6);
+    }
+    b += l.mountain(160, 700, 560, 300, "#27406e", { haze: "#3f8a78" }) + l.mountain(1240, 700, 620, 340, "#233a66", { haze: "#3f8a78" });
+    b += l.hills(W, H, 690, 34, "#6f9cb8", { top: 0.4 }) + l.forest(W, 716, 30, 70, "#12244a", { snow: "#a8e8d8", wave: 20 });
+    b += l.hills(W, H, 778, 30, "#b4d8e4", { top: 0.5, bumps: 4 }) + l.forest(W, 850, 12, 150, "#0a1436", { snow: "#c8f0e4" });
+    return b + vignette();
+  });
+  reseed(61);
+  picture("bg_springs", () => {
+    let b = sky(["#3a1838", "#7a2e44", "#c4583c", "#f09a4a", "#ffd08a"]);
+    b += l.sun(1080, 300, 60, "#ffb65c");
+    b += l.mountain(250, 680, 680, 420, "#6a3048", { haze: "#e8884c" }) + l.mountain(1180, 690, 720, 380, "#5c2a44", { haze: "#e8884c" });
+    b += glow(250, 262, 90, "#ff8a3c", 0.8);
+    b += l.hills(W, H, 640, 34, "#7a4234", { bumps: 5 }) + l.hills(W, H, 720, 26, "#54302e", { bumps: 4 });
+    // Warm pools between the rocks, with their steam.
+    for (const [x, y, r] of [[360, 760, 150], [850, 735, 110], [1140, 800, 170]]) {
+      b += k.oval(x, y, r, r * 0.27, linear(["#d8fff4", "#3fb0b4", "#1c6a7a"]), { stroke: "#3a1c20", strokeWidth: 5 });
+      b += soft(repeat(16, () => k.circle(x + between(-r, r) * 0.7, y - between(20, 190), between(14, 38), "#fff2e4", { opacity: between(0.12, 0.34) })), 9);
+    }
+    b += l.forest(W, 866, 14, 130, "#2a1420");
+    return b + vignette();
+  });
 };

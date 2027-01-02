@@ -202,12 +202,15 @@ app
       };
       if (linux && game === "lettertop") {
         // Start a climb and reach the first duel through the input bridge.
-        const path = ["Nieuwe klim", "Op weg!", "Kies dit pad", "SPEEL"];
+        // "AMULET" stands for the first card of the opening choice, whatever its tier.
+        const path = ["Nieuwe klim", "Op weg!", "AMULET", "Kies dit pad", "SPEEL"];
+        const matches = (layer) =>
+          layer.text === path[stage] || (path[stage] === "AMULET" && String(layer.text).endsWith("AMULET"));
         let stage = 0;
         mainWindow.on("-lynx-message", (name, board) => {
           if (name !== "board" || stage >= path.length) return;
-          const item = board.layers.find((layer) => layer.text === path[stage] && layer.id != null);
-          const shown = board.layers.some((layer) => layer.text === path[stage]);
+          const item = board.layers.find((layer) => matches(layer) && layer.id != null);
+          const shown = board.layers.some(matches);
           if (stage === path.length - 1 && shown) {
             stage++;
             void finish();

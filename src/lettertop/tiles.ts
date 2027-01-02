@@ -1,6 +1,6 @@
 import type { Lang } from "./words";
 
-export type Enchant = "flame" | "frost" | "heart" | "echo" | "sharp";
+export type Enchant = "flame" | "frost" | "heart" | "echo" | "sharp" | "ember" | "growing" | "seed" | "anchor";
 
 export interface Tile {
   id: number;
@@ -8,6 +8,8 @@ export interface Tile {
   letter: string;
   /** A special tile, won on a steep path. */
   enchant?: Enchant;
+  /** Letter value it has gathered over the climb. */
+  bonus?: number;
   /** Drawn into your opening rack every duel. */
   keep?: boolean;
 }
@@ -39,7 +41,7 @@ const SHARP = 6;
 export function letterValue(lang: Lang, tile: Tile): number {
   // A blank scores nothing, whatever letter it stands for.
   const base = tile.letter === "?" ? 0 : values[lang][tile.letter];
-  return tile.enchant === "sharp" ? base + SHARP : base;
+  return base + (tile.bonus ?? 0) + (tile.enchant === "sharp" ? SHARP : 0);
 }
 
 export function valueOf(lang: Lang, letter: string): number {

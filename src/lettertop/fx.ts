@@ -17,8 +17,10 @@ export const tallyTime = (bonuses: number) => bonusAt(bonuses) + COUNT.rest;
 /** The total after each bonus, in the order the rules apply them. */
 export function runningTotals(base: number, bonuses: { text: string }[]) {
   let total = base;
+  const fractions: Record<string, number> = { "¼": 0.25, "½": 0.5, "¾": 0.75 };
   return bonuses.map(({ text }) => {
-    const amount = Number(text.slice(1));
+    const digits = text.slice(1);
+    const amount = (parseInt(digits, 10) || 0) + (fractions[digits.slice(-1)] ?? 0);
     total = text === "½" ? total / 2 : text[0] === "×" ? total * amount : total + amount;
     return Math.round(total);
   });

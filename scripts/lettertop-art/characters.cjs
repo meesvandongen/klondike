@@ -2,7 +2,7 @@
 // Drawn in a 200 × 200 medallion with the face centred on (0, 0).
 const k = require("./kit.cjs");
 const l = require("./landscape.cjs");
-const { light, dark, linear, radial, volume, shape, line, rect, circle, oval, group, mirror, glow, soft, clip, star, repeat, reseed, random, save } = k;
+const { light, dark, linear, radial, volume, shape, line, rect, circle, oval, group, mirror, glow, soft, recolor, clip, star, repeat, reseed, random, save } = k;
 
 const INK = "#1c1a2e";
 const outline = (c) => ({ stroke: dark(c, 0.55), strokeWidth: 2.2 });
@@ -270,14 +270,29 @@ Object.assign(animals, {
 animals.greywolf = (m) => animals.wolf(m, "#5f6678", "#cfd3dc", "#d05a30") + line("M20 -34l14 30", "#e8c0b0", 3.4);
 animals.stormeagle = (m) => animals.eagle(m, "#2f3a5c", "#c9d4ea", "#2a7fd0") + line("M52 -70l-14 24h12l-16 28", "#ffe36a", 5);
 animals.snowlynx = (m) => animals.lynx(m, "#d6e0ea", "#fbfdff", "#1f7fc0", "#7d8ba6");
+// The same faces in the coats of other lands.
+const coat = (base, colours) => (m) => recolor(animals[base](m), colours);
+const snowy = { sat: 0.18, r: [0.72, 0.28], g: [0.74, 0.3], b: [0.72, 0.38] };
+animals.snowhare = coat("hare", { sat: 0.3, r: [0.8, 0.12], g: [0.9, 0.14], b: [0.85, 0.24] });
+animals.snowfox = coat("fox", snowy);
+animals.snowowl = coat("owl", snowy);
+animals.moonwolf = (m) => animals.wolf(m, "#4a4f8a", "#cfd0f4", "#9affd8");
+animals.auroraibex = coat("ibex", { hue: 125, sat: 0.9, b: [1, 0.08] });
+animals.steammarmot = coat("marmot", { hue: -22, sat: 1.25, g: [0.88, 0] });
+animals.emberbadger = coat("badger", { sat: 0.6, r: [1.1, 0.14], g: [0.72, 0.04], b: [0.5, 0] });
+animals.lavabear = coat("bear", { hue: -24, sat: 1.5, r: [1.1, 0.05], g: [0.75, 0] });
+animals.firelynx = (m) => animals.lynx(m, "#d8622a", "#ffdca8", "#ffd21f", "#8a2c14");
+animals.fireyeti = coat("yeti", { hue: 165, sat: 1.1 });
 
 const backs = {
   marmot: ["#a5d6c8", "#3c6d74"], hare: ["#c4ddf2", "#54789c"], fox: ["#f7cf8e", "#9c5a48"], badger: ["#9ca6c0", "#3b3f5e"], ibex: ["#ecd69c", "#75603f"],
   raven: ["#c6b4ea", "#493d72"], lynx: ["#b0dcd4", "#3a5d70"], wolf: ["#b6cce6", "#344a6e"], eagle: ["#cdeafb", "#4b7fae"], owl: ["#f0ca98", "#6b4a3c"],
   bear: ["#dab08a", "#5d3b34"], greywolf: ["#8a93b8", "#25294a"], stormeagle: ["#7f8fc4", "#1d2650"], snowlynx: ["#a8d8ee", "#2a4f80"], yeti: ["#8fd0ee", "#173a63"],
+  snowhare: ["#a8f0d0", "#27406a"], snowfox: ["#c0b4f0", "#2a2c66"], snowowl: ["#98e4e0", "#233a62"], moonwolf: ["#b79cf0", "#241c50"], auroraibex: ["#9af0c4", "#3a2a6a"],
+  steammarmot: ["#ffd9b0", "#7a4a5a"], emberbadger: ["#ffc07a", "#6a2a30"], lavabear: ["#ffb070", "#5a1c24"], firelynx: ["#ffe08a", "#7a3020"], fireyeti: ["#ffc890", "#702838"],
   mammoth: ["#d8c8ee", "#54487e"], bat: ["#f0b6c8", "#4a2a5c"], squirrel: ["#c4e0a8", "#4a6a4a"], boar: ["#f2c49a", "#6a3430"], dragon: ["#c8d4ff", "#33306a"],
 };
-const bosses = ["ibex", "owl", "yeti", "dragon"];
+const bosses = ["ibex", "owl", "yeti", "dragon", "auroraibex", "fireyeti"];
 
 function medallion(name, mood) {
   reseed(name.length * 97 + 5);

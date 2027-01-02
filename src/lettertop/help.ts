@@ -23,10 +23,11 @@ export const pages: { title: Text; lines: Text[] }[] = [
       ["In een duel is jouw woordscore de schade aan je tegenstander.", "In a duel your word score is the damage you deal."],
       ["Hun woorden kosten jou warmte. Je warmte gaat mee naar het volgende duel.", "Their words cost you warmth. Your warmth carries over to the next duel."],
       ["Voor elk duel kies je een pad: rustig, of steil met een sterkere tegenstander en een betere beloning.", "Before each duel you pick a path: gentle, or steep with a stronger opponent and a better reward."],
-      ["Na een winst kies je één van drie kaarten: amuletten, magische stenen of de werkbank. Heb je het koud, dan mag warme chocolademelk ook.", "After a win you pick one of three cards: charms, magic tiles or the workbench. If you are cold, hot cocoa is an option too."],
+      ["Je kiest eerst een amulet; elke baas geeft er nog een. Paden geven magische stenen of de werkbank. Heb je het koud, dan mag chocolademelk ook.", "You start with one charm; each boss gives another. Paths give magic tiles or the workbench. If you are cold, cocoa is an option too."],
       ["Een baas verslaan maakt je weer helemaal warm.", "Beating a boss warms you right through."],
       ["Per gebied heb je drie hints. Ruilen kost geen beurt, passen wel.", "You get three hints per region. Swapping keeps your turn, passing does not."],
       ["Bij een vol bord veegt een lawine het schoon.", "When the board fills up, an avalanche sweeps it clean."],
+      ["Voorbij de top liggen drie landen, elk met eigen dieren en vakjes.", "Beyond the summit lie three lands, each with its own animals and squares."],
     ],
   },
   {

@@ -95,7 +95,9 @@ export function view(app: App, now: number): View {
   const weather =
     app.screen === "defeat" || (app.screen === "duel" && app.saved.duel?.foe.region === 2)
       ? "blizzard"
-      : app.screen === "victory" || app.screen === "help" || app.screen === "stats"
+      : app.screen === "victory" || app.screen === "help" || app.screen === "stats" ||
+          // It is too warm for snow at the springs.
+          (app.saved.run && runs.themeOf(app.saved.run) === 5 && app.screen !== "title" && app.screen !== "collection")
         ? undefined
         : "snow";
   return { scene: { title: "Lettertop", layers: c.layers, weather }, actions: c.actions };
@@ -108,7 +110,7 @@ function backdrop({ app, c }: Ctx) {
       ? "bg_title"
       : app.screen === "victory"
         ? "bg_dawn"
-        : ["bg_valley", "bg_ridge", "bg_summit", "bg_dawn"][region];
+        : ["bg_valley", "bg_ridge", "bg_summit", "bg_dawn", "bg_aurora", "bg_springs"][region];
   c.image(art, -250, -80, 1400, 860);
 }
 
@@ -322,14 +324,14 @@ function collectionScreen(ctx: Ctx) {
   const found = app.saved.found;
   c.text(t("Verzameling", "Collection") + "  " + found.length + "/" + charms.length, 150, 20, 600, 24, gold);
   charms.forEach((item, i) => {
-    const x = 24 + (i % 3) * 290;
-    const y = 60 + Math.floor(i / 3) * 70;
+    const x = 12 + (i % 4) * 220;
+    const y = 58 + Math.floor(i / 4) * 64;
     const known = found.includes(item.id);
     const id = c.bind(() => {});
-    c.panel(x, y, 272, 64, item.tier === 3 && known ? "gold" : "wood", id);
-    c.image(known ? "charm_" + item.id : "charm_unknown", x + 10, y + 11, 46, 46, id);
-    c.text(known ? s(item.name) : "???", x + 63, y + 9, 200, 13, known ? cream : muted, id, "left");
-    c.paragraph(known ? s(item.text) : t("Vind dit amulet op de berg.", "Find this charm on the mountain."), x + 63, y + 30, 206, 10, muted, id, "left");
+    c.panel(x, y, 214, 61, item.tier === 3 && known ? "gold" : "wood", id);
+    c.image(known ? "charm_" + item.id : "charm_unknown", x + 7, y + 11, 38, 38, id);
+    c.text(known ? s(item.name) : "???", x + 50, y + 8, 158, 12, known ? cream : muted, id, "left");
+    c.paragraph(known ? s(item.text) : t("Vind dit amulet op de berg.", "Find this charm on the mountain."), x + 50, y + 25, 158, 9, muted, id, "left");
     c.hover(id, { lift: 3, grow: 0.03, halo: known });
   });
 }
@@ -351,6 +353,7 @@ function storyScreen(ctx: Ctx) {
 }
 
 const rewardLooks: Record<RewardKind, { name: Text; about: Text; art: string }> = {
+  rich: { name: ["Twee magische stenen", "Two magic tiles"], about: ["Kies twee keer uit bijzondere stenen", "Choose special tiles twice"], art: "tile_seed" },
   charm: { name: ["Amulet", "Charm"], about: ["Kies 1 van 3 amuletten", "Pick 1 of 3 charms"], art: "charm_pebble" },
   workshop: { name: ["Werkbank", "Workbench"], about: ["Een steen wegdoen, verdubbelen of vasthouden", "Remove, double or keep a tile"], art: "work_double" },
   strong: { name: ["Sterk amulet", "Strong charm"], about: ["Kies 1 van 3 sterke of zeldzame amuletten", "Pick 1 of 3 strong or rare charms"], art: "charm_summit" },
@@ -532,6 +535,12 @@ function pathScreen(ctx: Ctx) {
 
 // ── Duel ────────────────────────────────────────────────────────────────────
 
+const specialTips: Record<string, { title: Text; body: Text }> = {
+  gold: { title: ["Gouden vakje", "Golden square"], body: ["+10 voor wie er een steen op legt.", "+10 for whoever covers it."] },
+  half: { title: ["1½-vakje", "1½ square"], body: ["De hele beurt telt anderhalf keer.", "The whole turn counts one and a half times."] },
+  camp: { title: ["Kampvuur", "Campfire"], body: ["Jij warmt 6 op; je tegenstander herstelt 6.", "You warm up 6; your opponent heals 6."] },
+};
+
 const premiumNames: Record<string, Text> = {
   DL: ["Dubbele letterwaarde", "Double letter"],
   TL: ["Driedubbele letterwaarde", "Triple letter"],
@@ -562,7 +571,9 @@ function board(ctx: Ctx, duel: Duel) {
     const premium = premiumAt(cell);
     const id = c.bind(() => game.tapCell(app, cell));
     const ice = frozen && !!premium && premium !== "ST";
-    const square = c.image("cell_" + (ice ? "ICE" : premium || cell % 2), p.x, p.y, size, size, id);
+    const special = duel.specials?.find((other) => other.cell === cell);
+    const look = special ? special.kind.toUpperCase() : ice ? "ICE" : premium || cell % 2;
+    const square = c.image("cell_" + look, p.x, p.y, size, size, id);
     square.ref = { pile: "cell", index: cell };
     const there = duel.board[cell];
     const taken = there || mine.has(cell);
@@ -573,9 +584,13 @@ function board(ctx: Ctx, duel: Duel) {
     const name = premiumNames[premium];
     c.hover(id, {
       ring: !taken,
-      tip: !there && name && !mine.has(cell)
-          ? { title: s(name), body: ice ? t("Bevroren door de IJskoning.", "Frozen by the Ice King.") : undefined, art: "cell_" + (ice ? "ICE" : premium) }
-          : undefined,
+      tip: there || mine.has(cell)
+        ? undefined
+        : special
+          ? { title: s(specialTips[special.kind].title), body: s(specialTips[special.kind].body), art: "cell_" + look }
+          : name
+            ? { title: s(name), body: ice ? t("Bevroren door de IJskoning.", "Frozen by the Ice King.") : undefined, art: "cell_" + look }
+            : undefined,
     });
     // A faint copy of the tile in hand shows where it would land.
     const over = app.pointer;
@@ -966,14 +981,19 @@ function rewardScreen(ctx: Ctx) {
   const { app, c, t } = ctx;
   const run = app.saved.run!;
   const reward = app.saved.reward!;
-  topBar(ctx, t("Duel gewonnen!", "Duel won!"));
-  c.text(t("Kies er één", "Choose one"), 150, 110, 600, 24, cream);
+  topBar(ctx, reward.start ? t("Op pad", "Setting out") : t("Duel gewonnen!", "Duel won!"));
+  const title = reward.start
+    ? t("Kies je eerste amulet", "Choose your first charm")
+    : run.routes[run.chosen].reward === "rich"
+      ? t("Kies een steen (" + (3 - (reward.picks ?? 1)) + " van 2)", "Choose a tile (" + (3 - (reward.picks ?? 1)) + " of 2)")
+      : t("Kies er één", "Choose one");
+  c.text(title, 150, 110, 600, 24, cream);
   if (runs.isBoss(run))
     c.text(t("De baas is verslagen: je bent weer helemaal warm.", "Boss beaten: you are warm right through."), 150, 148, 600, 15, green);
   const left = (900 - reward.gifts.length * 216 + 16) / 2;
   reward.gifts.forEach((gift, i) => giftCard(ctx, gift, left + i * 216, 190, () => game.takeReward(app, i)));
   // `run` still stands on the duel just won.
-  const next = { ...run, step: (run.step + 1) % runs.STEPS, region: run.region + (runs.isBoss(run) ? 1 : 0) };
+  const next = reward.start ? run : { ...run, step: (run.step + 1) % runs.STEPS, region: run.region + (runs.isBoss(run) ? 1 : 0) };
   c.box(150, 478, 600, 34, { fill: "#061524cc", radius: 12 });
   c.text(ahead(ctx, next), 150, 487, 600, 14, cream);
   hud(ctx, run);

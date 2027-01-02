@@ -39,14 +39,18 @@ opponents; your word score is the damage you deal, and theirs costs warmth.
 
 - **Climb**: twelve duels straight up, four per region, the fourth against a boss
   with its own house rule. Warmth carries over from duel to duel.
-- **Above the clouds**: after the summit you can keep climbing. Five new
-  animals live there, each with a trick, and every stretch is tougher.
+- **Beyond the summit**: you can keep climbing through three lands that take
+  turns, each with its own five animals, look and board squares: Above the Clouds
+  (golden squares, +10), the Northern Lights (a whole turn ×1½) and the Hot
+  Springs (campfires that warm whoever covers them). Every stretch is tougher.
 - **Paths**: a painted map of each region, whose trail forks into a
   gentle and a steep way, around a fixed stop where everyone gets a magic tile. Rewards show all the way to the boss; the next
   two opponents show their health and attack.
-- **Pick one of three**: gentle paths give a charm (23, most of them small
-  helps) or the workbench (remove, double or keep a letter); steep paths give a
-  strong charm or a magic tile, on a letter you pick. When cold you may take cocoa instead.
+- **Amulets**: you set out with one of three, and each boss gives another. The
+  rarer the condition, the bigger the reward.
+- **Magic tiles and the workbench**: gentle paths give a magic tile or the
+  workbench (remove, double or keep a letter); steep paths give two magic tiles,
+  on letters you pick. When cold you may take cocoa instead.
 - **Hints**: three per region lay out your strongest word.
 - **Modes**: new climb, a daily climb (the same mountain for everyone) and a
   classic duel with a full bag.

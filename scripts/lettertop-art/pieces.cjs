@@ -21,12 +21,20 @@ const finishes = {
   heart: ["#ffe9ee", "#ee8aa2", "#9d3354", "#c65a77"],
   echo: ["#f2e8ff", "#b491ec", "#59409a", "#8668c4"],
   sharp: ["#ecffe9", "#91d394", "#306e43", "#5aa569"],
+  ember: ["#fff0d0", "#e8a23c", "#8a4a10", "#c07a20"],
+  growing: ["#f4ffd8", "#b5d455", "#5a7414", "#88a830"],
+  seed: ["#fff4fb", "#e69ad8", "#8a2f7c", "#b455a4"],
+  anchor: ["#e4ecff", "#8a9fd8", "#33457e", "#5a6fae"],
 };
 const marks = {
   flame: () => shape("M39 2C46 8 45 15 39 17C33 15 31 10 36 5C36 9 40 9 39 2Z", linear(["#ffd45e", "#d93a1c"]), { stroke: "#7c1f0c", strokeWidth: 0.9 }),
   frost: () => line("M39 3V17M33 6.5L45 13.5M45 6.5L33 13.5M37 4l2 2 2 -2M37 16l2 -2 2 2", "#14597c", 1.4),
   heart: () => shape("M39 17C32 12 31 7 35 5C37 4 39 6 39 7C39 6 41 4 43 5C47 7 46 12 39 17Z", volume("#e0315a"), { stroke: "#7c1432", strokeWidth: 0.9 }),
   echo: () => circle(36, 10, 1.8, "#3d2377") + line("M39 6q4 4 0 8M42 3q8 7 0 14", "#3d2377", 1.6),
+  ember: () => circle(39, 10, 6, linear(["#fff2a8", "#e8601c"]), { stroke: "#7c3408", strokeWidth: 0.9 }) + line("M39 1v3M39 16v3M30 10h3M45 10h3", "#b85a0c", 1.3),
+  growing: () => line("M39 17V5M39 9L34 5M39 12L45 7", "#3c5408", 1.8) + line("M35 4l4 -2 4 2", "#3c5408", 1.4),
+  seed: () => star(39, 10, 7, "#fff1a8") + circle(33, 4, 1.4, "#6a1c5e") + circle(45, 17, 1.4, "#6a1c5e"),
+  anchor: () => line("M39 5V17M33 12Q34 18 39 17Q44 18 45 12M35 8h8", "#182a5c", 1.6) + circle(39, 4, 2, "none", { stroke: "#182a5c", strokeWidth: 1.4 }),
   sharp: () => shape("M39 2l6.5 7 -6.5 8 -6.5 -8Z", linear(["#d9ffe0", "#2f9a55"]), { stroke: "#1d5c34", strokeWidth: 0.9 }) + line("M32.5 9h13", "#1d5c34", 0.6),
 };
 function tileArt(name) {
@@ -49,6 +57,9 @@ const premiums = {
   TW: ["#d65670", "#892541", "3W"],
   ST: ["#f3c766", "#a86d1e", ""],
   ICE: ["#dff6ff", "#7fb4d0", ""],
+  GOLD: ["#ffe27a", "#b8860b", "+10"],
+  HALF: ["#5fd0a8", "#1c6a66", "×1½"],
+  CAMP: ["#f08a4a", "#8a2a18", "+6♥"],
 };
 const socket = (top, bottom, rim = "#0b1a2e") =>
   rect(0.5, 0.5, 45, 45, 7, rim) +
@@ -141,7 +152,7 @@ module.exports = () => {
     save("tile_" + name, 50, 54, () => tileArt(name), { scale: 2.6 });
   }
   reseed(5);
-  for (const [name, kind] of [["cell_0", null], ["cell_1", "alt"], ["cell_DL", "DL"], ["cell_TL", "TL"], ["cell_DW", "DW"], ["cell_TW", "TW"], ["cell_ST", "ST"], ["cell_ICE", "ICE"]])
+  for (const [name, kind] of [["cell_0", null], ["cell_1", "alt"], ["cell_DL", "DL"], ["cell_TL", "TL"], ["cell_DW", "DW"], ["cell_TW", "TW"], ["cell_ST", "ST"], ["cell_ICE", "ICE"], ["cell_GOLD", "GOLD"], ["cell_HALF", "HALF"], ["cell_CAMP", "CAMP"]])
     save(name, 46, 46, () => cellArt(kind), { scale: 2.2 });
   reseed(61);
   save("board_frame", 536, 536, () => {

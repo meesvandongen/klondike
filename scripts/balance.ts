@@ -11,7 +11,7 @@ import { charms, foes } from "../src/lettertop/content";
 import * as duels from "../src/lettertop/duel";
 import type { Duel } from "../src/lettertop/duel";
 import * as runs from "../src/lettertop/run";
-import type { Difficulty, Run } from "../src/lettertop/run";
+import type { Difficulty, Gift, Run } from "../src/lettertop/run";
 import type { Enchant } from "../src/lettertop/tiles";
 import { decode } from "../src/lettertop/words";
 import type { Rng } from "../src/lettertop/rng";
@@ -74,11 +74,18 @@ function clearOut(run: Run) {
   }
 }
 
+function takeTile(run: Run, gifts: Gift[]) {
+  const best = gifts
+    .flatMap((g) => (g.kind === "tile" ? [g] : []))
+    .sort((a, b) => MAGIC.indexOf(a.enchant) - MAGIC.indexOf(b.enchant))[0];
+  return runs.takeGift(run, best, likeliest(run, best.letters));
+}
+
 // Take the best card on offer, or warm up when cold.
-const MAGIC = ["echo", "flame", "heart", "sharp", "frost"];
+const MAGIC = ["echo", "flame", "growing", "heart", "sharp", "anchor", "ember", "seed", "frost"];
 const AWKWARD = "QXYJCVZW";
 function takeReward(run: Run) {
-  const { gifts } = runs.winDuel(run);
+  const { gifts, picks } = runs.winDuel(run);
   const cocoa = gifts.find((g) => g.kind === "cocoa");
   if (cocoa && run.warmth < run.maxWarmth * 0.5) return runs.takeGift(run, cocoa);
   const tier = (id: string) => charms.find((c) => c.id === id)!.tier;
@@ -88,10 +95,10 @@ function takeReward(run: Run) {
     return runs.takeGift(run, best);
   }
   if (first.kind === "tile") {
-    const best = gifts
-      .flatMap((g) => (g.kind === "tile" ? [g] : []))
-      .sort((a, b) => MAGIC.indexOf(a.enchant) - MAGIC.indexOf(b.enchant))[0];
-    return runs.takeGift(run, best, likeliest(run, best.letters));
+    takeTile(run, gifts);
+    // The steep way lets you choose twice.
+    if (picks) takeTile(run, runs.offerTiles(run));
+    return;
   }
   // At the workbench: throw out an awkward letter, else copy a good tile.
   const awkward = AWKWARD.split("").map((l) => run.bag.find((t) => t.letter === l && !t.enchant)).find(Boolean);
@@ -127,7 +134,8 @@ function give(run: Run, gift: string, seed: number) {
 function climb(difficulty: Difficulty, skill: Skill, seed: number, start?: string, policy: Policy = "sensible", gift?: string): Climb {
   const run = runs.newRun({ seed: seed * 7919, lang: "nl", difficulty });
   const rng = { seed: seed * 31 };
-  if (start) runs.takeGift(run, { kind: "charm", id: start });
+  // Everyone sets out with one amulet of three.
+  runs.takeGift(run, { kind: "charm", id: start || runs.offerCharms(run, 3)[0] });
   if (gift !== undefined) {
     // Comparing rewards: less warmth, so that winning is far from certain.
     run.warmth = run.maxWarmth = Math.round(run.maxWarmth * 0.75);
@@ -275,7 +283,7 @@ async function main() {
   }
 
   if (mode === "rewards") {
-    const all = ["none", "charm:1", "charm:2", "charm:3", "tile:echo", "tile:flame", "tile:sharp", "tile:heart", "tile:frost", "remove", "double"];
+    const all = ["none", "charm:1", "charm:2", "charm:3", "tile:echo", "tile:flame", "tile:sharp", "tile:heart", "tile:frost", "tile:ember", "tile:growing", "tile:seed", "tile:anchor", "remove", "double"];
     const asked = process.argv.slice(3).filter((a) => a !== "--");
     const gifts = all.filter((gift) => !asked.length || asked.some((a) => gift.startsWith(a)));
     const results = await inParallel(

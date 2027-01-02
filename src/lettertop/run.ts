@@ -1,6 +1,7 @@
 // The climb: twelve duels up the mountain, four to a region, the fourth against
 // its boss. Before each duel you pick a path: a gentle one, or a steep one with
 // a tougher foe and a better reward. After a win you pick one of three cards.
+import type { Moment } from "./conditions";
 import { charms, enchantIds } from "./content";
 import { newDuel, type Duel, type Loadout } from "./duel";
 import { starterBag, type Enchant, type Tile } from "./tiles";
@@ -34,10 +35,12 @@ export interface Run extends Loadout {
   bestWord: string;
   bestPoints: number;
   duels: number;
+  /** The climb's latest moments. */
+  events?: Moment[];
 }
 
-/** What winning a path brings. */
-export type RewardKind = "charm" | "workshop" | "strong" | "tiles";
+/** What winning a path brings. "charm" only lives on in older saves. */
+export type RewardKind = "charm" | "workshop" | "strong" | "tiles" | "rich";
 
 export interface Route {
   foe: number;
@@ -56,6 +59,10 @@ export type Gift =
 
 export interface Reward {
   gifts: Gift[];
+  /** Magic tiles still to choose, when a path gives more than one. */
+  picks?: number;
+  /** The amulet you set out with, before any duel. */
+  start?: boolean;
   /** Tiles thrown out at the workbench so far. */
   removed?: number;
 }
@@ -100,12 +107,13 @@ export function newRun(options: {
 /**
  * Decide every reward of a region up front, so the whole way can be seen: a
  * fork, then a stop where everyone gets magic, then a fork again. The gentle
- * way of a fork gives a charm or the workbench, the steep one a strong charm.
+ * way of a fork gives a magic tile or the workbench, the steep one two magic
+ * tiles. Amulets come from bosses only.
  */
 export function planRegion(run: Run) {
   run.taken = [];
-  const gentle = sample(run.rng, ["charm", "workshop"] as const, 2);
-  run.plan = [[gentle[0], "strong"], ["tiles"], [gentle[1], "strong"]];
+  const gentle = sample(run.rng, ["tiles", "workshop"] as const, 2);
+  run.plan = [[gentle[0], "rich"], ["tiles"], [gentle[1], "rich"]];
 }
 
 /** Lay out the ways on from here. */
@@ -127,12 +135,15 @@ export const stageOf = (run: Run) => run.region * STEPS + run.step + 1;
 /** Past the summit the climb goes on without end. */
 export const beyond = (run: Run) => Math.max(0, run.region - REGIONS + 1);
 /** Which landscape and foes: past the summit, those above the clouds. */
-export const themeOf = (run: Run) => Math.min(run.region, REGIONS);
+export const themeOf = (run: Run) =>
+  run.region < REGIONS ? run.region : REGIONS + ((run.region - REGIONS) % LANDS);
+/** The lands past the summit, each with its own faces and squares. */
+export const LANDS = 3;
 /** What each stretch past the summit adds to a foe's health and attacks. */
 const HIGHER = { health: 0.15, power: 0.07 };
 
 /** Extra health by region, making up for what your rewards add by then. */
-const STURDY = [1, 1.06, 1.12];
+const STURDY = [1, 0.92, 0.84];
 /** How much more a foe on a steep path can take, and hits. */
 const STEEP = { health: 1.2, power: 1.1 };
 
@@ -175,7 +186,7 @@ export function foeFor(run: Run, route = run.routes[run.chosen]): Duel["foe"] {
 
 // Points a foe's word is worth before its power, by region (measured by
 // scripts/balance.ts), so a path can say roughly what it will cost.
-const TYPICAL = [11, 12.5, 12.5, 12.5];
+const TYPICAL = [11, 12.5, 12.5, 12.5, 12.5, 12.5];
 export const attackOf = (foe: Duel["foe"]) => Math.round(foe.power * TYPICAL[foe.region]);
 
 export function startDuel(run: Run, choice = 0): Duel {
@@ -217,12 +228,13 @@ export function offerLetters(run: Run): string[] {
   return [...new Set(shuffle(run.rng, plain))].slice(0, LETTERS).sort();
 }
 
-const offerTiles = (run: Run): Gift[] =>
+export const offerTiles = (run: Run): Gift[] =>
   sample(run.rng, enchantIds, 3).map((enchant) => ({ kind: "tile", enchant, letters: offerLetters(run) }));
 
 /** Three cards of the path's kind, and cocoa besides when you are cold. */
 export function winDuel(run: Run): Reward {
   const route = run.routes[run.chosen];
+  run.events = isBoss(run) ? ["bossBeaten"] : [];
   run.duels++;
   if (route.foe !== BOSS) run.taken.push(route);
   if (run.charms.includes("thermos")) run.warmth = Math.min(run.maxWarmth, run.warmth + THERMOS);
@@ -232,13 +244,13 @@ export function winDuel(run: Run): Reward {
   let gifts: Gift[] =
     route.reward === "workshop"
       ? [{ kind: "remove" }, { kind: "double" }, { kind: "keep" }]
-      : route.reward === "tiles"
+      : route.reward === "tiles" || route.reward === "rich"
         ? offerTiles(run)
         : charmGifts(route.reward === "strong" ? ODDS.boss : ODDS.way);
   // High enough up, you may own every charm there is.
   if (!gifts.length) gifts = offerTiles(run);
   if (run.warmth < run.maxWarmth) gifts.push({ kind: "cocoa" });
-  return { gifts };
+  return route.reward === "rich" ? { gifts, picks: 2 } : { gifts };
 }
 
 /** The fewest tiles a bag may be cut down to, and the most you may keep. */
@@ -262,6 +274,7 @@ export function takeGift(run: Run, gift: Gift, choice?: number | string) {
   } else if (gift.kind === "charm") {
     if (run.charms.includes(gift.id)) return true;
     run.charms.push(gift.id);
+    (run.events ??= []).push("amuletGained");
     if (gift.id === "compass") run.hints++;
     // Warmer clothes: more room, and warm straight away.
     const extra = WARMER[gift.id] ?? 0;
@@ -277,6 +290,7 @@ export function takeGift(run: Run, gift: Gift, choice?: number | string) {
   } else {
     const tile = run.bag.find((t) => t.id === choice);
     if (!tile || !canWork(run, gift.kind, tile)) return false;
+    if (gift.kind !== "keep") (run.events ??= []).push(gift.kind === "remove" ? "removed" : "added");
     if (gift.kind === "remove") run.bag = run.bag.filter((t) => t !== tile);
     else if (gift.kind === "double") run.bag.push({ ...tile, keep: false, id: nextId(run.bag) });
     else tile.keep = true;
@@ -292,7 +306,10 @@ export function advance(run: Run): boolean {
     run.region++;
     run.hints = HINTS + (run.charms.includes("compass") ? 1 : 0);
   }
-  if (higher) planRegion(run);
+  if (higher) {
+    planRegion(run);
+    (run.events ??= []).push("newRegion");
+  }
   openRoutes(run);
   return higher;
 }

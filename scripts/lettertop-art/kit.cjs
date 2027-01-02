@@ -87,6 +87,14 @@ const mirror = (body, axis = 0) => body + group(`translate(${2 * axis} 0) scale(
 const glow = (x, y, r, color, opacity = 0.6) =>
   circle(x, y, r, radial([[color, 0, opacity], [color, 1, 0]]));
 const soft = (body, amount) => `<g filter="${blur(amount)}">${body}</g>`;
+/** The same drawing in other colours: turn the hue, then scale and lift red, green and blue. */
+const recolor = (body, { hue = 0, sat = 1, r = [1, 0], g = [1, 0], b = [1, 0] }) =>
+  `<g filter="${def(
+    (id) =>
+      `<filter id="${id}" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB"><feColorMatrix type="hueRotate" values="${hue}"/><feColorMatrix type="saturate" values="${sat}"/><feComponentTransfer>${[["R", r], ["G", g], ["B", b]]
+        .map(([c, [slope, lift]]) => `<feFunc${c} type="linear" slope="${slope}" intercept="${lift}"/>`)
+        .join("")}</feComponentTransfer></filter>`,
+  )}">${body}</g>`;
 const clip = (d, body) => {
   const id = "c" + ++counter;
   defs.push(`<clipPath id="${id}"><path d="${d}"/></clipPath>`);
@@ -122,5 +130,5 @@ const done = () => Promise.all(tasks);
 
 module.exports = {
   random, reseed, between, mix, light, dark, linear, radial, blur, volume, rect, circle, oval,
-  shape, line, group, repeat, mirror, glow, soft, clip, roundedPath, star, text, save, done,
+  shape, line, group, repeat, mirror, glow, soft, recolor, clip, roundedPath, star, text, save, done,
 };

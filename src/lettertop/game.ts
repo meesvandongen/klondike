@@ -1,13 +1,13 @@
 // The whole application as plain data plus the actions that change it. The
 // views draw this; the saved profile is a copy of it.
 import { CENTER, SIZE, type Placement } from "./board";
-import { charm, charms, foes, say, type Text } from "./content";
+import { charm, charms, enchants, foes, say, type Text } from "./content";
 import * as duels from "./duel";
 import type { Duel, Preview } from "./duel";
 import * as runs from "./run";
 import type { Difficulty, Reward, Run } from "./run";
 import { int, type Rng } from "./rng";
-import type { Tile } from "./tiles";
+import type { Enchant, Tile } from "./tiles";
 import type { Dictionary, Lang } from "./words";
 import * as fx from "./fx";
 
@@ -204,6 +204,22 @@ function tell(app: App, text: Text) {
   app.info = text;
   app.effects = app.effects.filter((e) => e.kind !== "info");
   effect(app, "info", 3500);
+}
+
+/** Say what your tiles and amulets just gave. */
+function report(app: App, duel: Duel) {
+  const gains = duel.gains ?? [];
+  if (!gains.length) return;
+  const line = (i: 0 | 1) =>
+    gains
+      .map((g) => {
+        const name = g.source.startsWith("tile_")
+          ? enchants[g.source.slice(5) as Enchant].name[i]
+          : charm(g.source).name[i];
+        return name + ": " + g.text[i];
+      })
+      .join("  ·  ");
+  tell(app, [line(0), line(1)]);
 }
 
 function clearHands(app: App) {
@@ -542,6 +558,7 @@ export function play(app: App) {
   const before = duel.foe.hp;
   if (!duels.playWord(duel, app.pending, result, run?.rng ?? app.rng, run ?? undefined)) return;
   clearHands(app);
+  report(app, duel);
   const points = result.total;
   effect(app, "mine", 450, { cells });
   // First the count, bonus by bonus; then the blow flies across and lands.
@@ -591,6 +608,7 @@ export function pass(app: App) {
   recall(app);
   duels.passTurn(duel, run?.rng ?? app.rng, run ?? undefined);
   app.sounds.push("tap");
+  report(app, duel);
   if (duel.over) finishSound(app, duel);
 }
 
@@ -613,7 +631,10 @@ export function swap(app: App) {
   if (!duels.swapTiles(duel, ids, run?.rng ?? app.rng, run ?? undefined)) {
     app.message = ["De zak is te leeg om te ruilen.", "The bag is too empty to swap."];
     app.sounds.push("error");
-  } else app.sounds.push("place");
+  } else {
+    app.sounds.push("place");
+    report(app, duel);
+  }
 }
 
 export function foeMove(app: App) {
@@ -657,6 +678,7 @@ export function hint(app: App) {
   recall(app);
   app.pending = move.placements.map((p) => ({ ...p }));
   run.hints--;
+  duels.signal(duel, "hinted", run, run.rng);
   disarm(app);
   effect(app, "glint", 900, { cells: app.pending.map((p) => p.cell) });
   app.sounds.push("coin");
@@ -743,6 +765,8 @@ export function takeReward(app: App, index: number) {
     return;
   }
   runs.takeGift(run, gift);
+  // Warming up instead ends the choosing.
+  if (gift.kind === "cocoa") saved.reward!.picks = 1;
   finishReward(app);
 }
 
@@ -800,13 +824,31 @@ function finishReward(app: App) {
   const run = saved.run!;
   discover(app);
   app.sounds.push("coin");
+  const reward = saved.reward;
+  // A path that gives two magic tiles: on to the second.
+  if ((reward?.picks ?? 1) > 1 && reward!.gifts.some((gift) => gift.kind === "tile")) {
+    const cold = run.warmth < run.maxWarmth;
+    saved.reward = { gifts: [...runs.offerTiles(run), ...(cold ? [{ kind: "cocoa" as const }] : [])], picks: reward!.picks! - 1 };
+    go(app, "reward");
+    return;
+  }
   saved.duel = null;
   saved.reward = null;
-  go(app, runs.advance(run) ? "story" : "path");
+  if (reward?.start) go(app, "path");
+  else go(app, runs.advance(run) ? "story" : "path");
 }
 
 export function enterRegion(app: App) {
-  go(app, "path");
+  const { saved } = app;
+  const run = saved.run!;
+  // You set out with one amulet of your choice.
+  if (!run.duels && !run.charms.length) {
+    saved.reward = {
+      gifts: runs.offerCharms(run, 3).map((id) => ({ kind: "charm", id })),
+      start: true,
+    };
+    go(app, "reward");
+  } else go(app, "path");
 }
 
 export function abandon(app: App) {

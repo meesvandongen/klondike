@@ -11,7 +11,7 @@ const MAX = 11; // The board is 11 squares wide.
 
 // Two-letter words are curated: the source lists hold many abbreviations.
 const pairs = {
-  nl: "ad ah al as bh bi da de do eb ee eg ei el em en er es ex fa ga ge ha he hi ho hu id ij ik in is ja je jo ka la ma me mi na nu of oh om op os oh pa pi re sa si so te tv ui uk uw we ze zo",
+  nl: "ad af ah al as at au bh bi da de do eb ee eg ei el em en er es ex fa ga ge ha he hi ho hu id ij ik in is ja je jo ka la ma me mi na nu of oh om op os pa pi re sa si so te tv ui uk uw we ze zo",
   en: "aa ab ad ae ag ah ai al am an ar as at aw ax ay ba be bi bo da de do ed ef eh el em en er es et ex fa fe go ha he hi hm ho id if in is it jo ka ki la li lo ma me mi mm mo mu my na ne no nu od oe of oh om on op or os ow ox oy pa pe pi qi re sh si so ta ti uh um un up us ut we wo xi xu ya ye yo za",
 };
 

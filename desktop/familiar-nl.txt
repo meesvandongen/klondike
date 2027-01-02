@@ -399,6 +399,7 @@ advocaat
 advocate
 advocaten
 advocatuur
+af
 afbakening
 afbeelding
 afbetalen
@@ -921,6 +922,7 @@ astrologie
 astronaut
 astronauten
 astronomen
+at
 atalanta
 atelier
 ateliers
@@ -942,6 +944,7 @@ attest
 attractie
 attracties
 attributen
+au
 audio
 auditie
 audities

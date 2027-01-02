@@ -595,8 +595,11 @@ function board(ctx: Ctx, duel: Duel) {
     const name = premiumNames[premium];
     c.hover(id, {
       ring: !taken && !drift,
+      // A magic or blank tile lying here tells what it is.
       tip: there || mine.has(cell)
-        ? undefined
+        ? there && (there.enchant || there.letter === "?")
+          ? tileTip(ctx, there)
+          : undefined
         : drift
           ? { title: t("Sneeuw", "Snow"), body: t("Hier kan niets liggen. Smelt over " + drift.left + " beurten.", "Nothing can go here. Melts in " + drift.left + " turns."), art: "cell_SNOW" }
         : flake
@@ -640,7 +643,7 @@ function board(ctx: Ctx, duel: Duel) {
     const at = cellXY(cell);
     const id = c.bind(() => game.tapCell(app, cell));
     c.box(at.x - 1, at.y - 1, size + 2, size + 2, { fill: bad ? "#ef6a6a77" : "#8fd69477", stroke: bad ? red : green, line: 2, radius: 10 }, id);
-    c.hover(id, { lift: 3 });
+    c.hover(id, { lift: 3, tip: p.tile.enchant || p.tile.letter === "?" ? tileTip(ctx, p.tile) : undefined });
     const layers = tile(ctx, p.tile, at.x + 2, at.y + 1, size - 4, id, { as: p.as });
     for (const layer of layers) {
       layer.run = [id!];

@@ -662,7 +662,7 @@ void test("six tiles earn a bonus, and so do three words at once", () => {
     duels
       .preview(duel, placements, dicts.nl, { ...run, charms: [] }, undefined)
       .bonuses.map((b) => [b.source, b.text]);
-  assert.deepEqual(bonus(across("BOEKER", CENTER - 5)), [["pattern:-ER", "+3"], ["many", "+15"]]);
+  assert.deepEqual(bonus(across("BOEKER", CENTER - 5)), [["many", "+15"]]);
   // With AS lying above, EN laid below it reads AE and SN too: three words.
   duel.board[CENTER] = { id: 90, letter: "A", as: "A" };
   duel.board[CENTER + 1] = { id: 91, letter: "S", as: "S" };
@@ -803,11 +803,24 @@ void test("the tiles that act on a moment do what they say", () => {
   ember.duel.rack[0].enchant = "ember";
   lay(ember, across("ZON"));
   assert.equal(ember.run.warmth, 53);
-  // Seed: playing it turns a plain tile of yours magic.
+  // Seed: playing it turns another of your tiles in the same word magic.
   const seed = bench();
-  const before = seed.run.bag.filter((t) => t.enchant).length;
-  lay(seed, enchanted("ZON", "seed"));
-  assert.equal(seed.run.bag.filter((t) => t.enchant).length, before + 1);
+  const [o, n, e] = seed.run.bag.filter((t) => !t.enchant && t.letter !== "?");
+  seed.duel.board[CENTER + 1] = { ...o, as: "O", owner: 0 };
+  seed.duel.board[CENTER + 2] = { ...n, as: "N", owner: 0 };
+  seed.duel.board[CENTER + 33] = { ...e, as: "E", owner: 0 };
+  lay(seed, enchanted("Z", "seed"));
+  const magic = [CENTER + 1, CENTER + 2].filter((cell) => seed.duel.board[cell].enchant);
+  assert.equal(magic.length, 1);
+  assert.ok(seed.run.bag.find((t) => t.id === seed.duel.board[magic[0]].id).enchant, "and stays so");
+  assert.ok(!seed.duel.board[CENTER + 33].enchant, "not a tile outside the word");
+  assert.match(seed.duel.gains[0].text[1], /is now a/);
+  // Your opponent's letters are not yours to enchant.
+  const theirs = bench();
+  theirs.duel.board[CENTER + 1] = { id: 901, letter: "O", as: "O", owner: 1 };
+  theirs.duel.board[CENTER + 2] = { id: 902, letter: "N", as: "N", owner: 1 };
+  lay(theirs, enchanted("Z", "seed"));
+  assert.ok(!theirs.duel.board[CENTER + 1].enchant && !theirs.duel.board[CENTER + 2].enchant);
   // Anchor: 2 on every word while it lies on the board.
   const anchor = bench();
   lay(anchor, enchanted("ZON", "anchor"));
@@ -977,14 +990,16 @@ void test("the stacker amulet lays a tile over another letter, and only a differ
   assert.equal(duel.board[CENTER + 2].as, "S");
 });
 
-void test("common word patterns pay extra, for a beginning or an ending", () => {
+void test("common word patterns pay extra, but only with the word builder", () => {
   const { run, duel } = bench();
   const found = (word) =>
-    duels.preview(duel, across(word), dicts.nl, run, undefined).bonuses.filter((b) => b.source.startsWith("pattern:")).map((b) => b.source.slice(8) + b.text);
+    duels.preview(duel, across(word), dicts.nl, run, undefined).bonuses.filter((b) => b.source === "builder").map((b) => b.text);
+  assert.deepEqual(found("GEBAK"), []);
+  run.charms = ["builder"];
   assert.deepEqual(found("BOMEN"), []);
-  assert.deepEqual(found("WERKER"), ["-ER+3"]);
-  assert.deepEqual(found("GEBAK"), ["GE-+8"]);
-  assert.deepEqual(found("HUISJE"), ["-JE+8"]);
+  assert.deepEqual(found("WERKER"), ["+3"]);
+  assert.deepEqual(found("GEBAK"), ["+8"]);
+  assert.deepEqual(found("HUISJE"), ["+8"]);
   assert.deepEqual(found("BED"), [], "too little left over");
 });
 

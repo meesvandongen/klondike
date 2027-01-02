@@ -41,6 +41,7 @@ const charms = {
   scarf: () => solid("M29 24L41 22L44 45L33 46Z", "#d94f5c") + line("M33 31l9 -1M34 38l9 -1M34 46v3M38 46v3M42 45v3", "#ffd9c8", 2) + solid("M7 19C7 6 43 6 43 19C43 31 7 31 7 19Z", "#d94f5c") + oval(25, 16, 11, 4.5, "#5a1e2a") + line("M11 24q14 8 28 0", "#ffd9c8", 2.4),
   coat: () => solid("M17 8H33L45 18L41 31L36 27V45H14V27L9 31L5 18Z", "#3f7fb8") + line("M25 13V45", "#1c3a5c", 2.2) + line("M14 29h22M14 37h22", "#bfe0f7", 2) + block(15, 5, 20, 9, 4, "#fff1d8"),
   mono: () => disc(25, 25, 17, "#fff1d0") + text(25, 34, "a", 26, INK) + line("M44 16q6 9 0 18", "#fff1d0", 3),
+  builder: () => block(5, 26, 20, 18, 4, "#f0c27a") + block(25, 26, 20, 18, 4, "#fff1d0") + block(15, 8, 20, 18, 4, "#d9e8f4") + text(15, 39, "G", 13, INK) + text(35, 39, "E", 13, INK) + text(25, 22, "+", 16, INK),
   cluster: () => block(5, 17, 18, 18, 4, "#fff1d0") + block(17, 24, 18, 18, 4, "#f0c27a") + block(27, 9, 18, 18, 4, "#d9e8f4") + text(14, 31, "S", 13, INK) + text(36, 23, "R", 13, INK) + text(26, 38, "T", 13, INK),
   bridge: () => line("M4 20Q25 40 46 20", "#7a4a26", 4) + line("M4 14Q25 30 46 14", "#e8c088", 2.4) + line("M12 18v8M21 23v9M29 23v9M38 18v8", "#e8c088", 2) + block(2, 10, 6, 32, 2, "#8494a8") + block(42, 10, 6, 32, 2, "#8494a8"),
   ijs: () => disc(27, 29, 12, "#2f9ad0") + disc(33, 18, 8, "#2f9ad0") + shape("M40 16L49 20 39 22Z", "#2b2b3a") + oval(28, 33, 8, 7, "#f08a3c") + circle(35, 16, 1.8, INK) + solid("M16 30L4 40 20 38Z", "#1c6a9a"),

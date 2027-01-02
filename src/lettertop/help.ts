@@ -27,7 +27,6 @@ export const pages: { title: Text; lines: Text[] }[] = [
       ["Een baas verslaan maakt je weer helemaal warm.", "Beating a boss warms you right through."],
       ["Per gebied heb je drie hints. Ruilen kost geen beurt, passen wel.", "You get three hints per region. Swapping keeps your turn, passing does not."],
       ["Bij een vol bord veegt een lawine het schoon.", "When the board fills up, an avalanche sweeps it clean."],
-      ["Woordpatronen geven extra: -er +3; ge-, be- en -je +8.", "Word patterns pay extra: -er, -ed, re- +3; un-, -ing +8."],
       ["Voorbij de top liggen drie landen, elk met eigen dieren en vakjes.", "Beyond the summit lie three lands, each with its own animals and squares."],
     ],
   },

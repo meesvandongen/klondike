@@ -10,7 +10,7 @@ import { int, shuffle, type Rng } from "./rng";
 export const RACK = 7;
 
 export interface Bonus {
-  /** A charm id, or "bingo". */
+  /** A charm id, "bingo" or "long". */
   source: string;
   text: string;
 }
@@ -121,6 +121,18 @@ export function newDuel(options: {
   return duel;
 }
 
+/**
+ * What everyone gets for the hard things, upgraded or not: emptying the rack in
+ * one turn, and making a word longer than the rack.
+ */
+function feats(placed: number, words: string[]): { source: string; points: number }[] {
+  const found = [];
+  if (placed >= RACK) found.push({ source: "bingo", points: placed > RACK ? 50 : 35 });
+  const longest = Math.max(0, ...words.map((w) => w.length));
+  if (longest > RACK) found.push({ source: "long", points: (longest - RACK) * 10 });
+  return found;
+}
+
 export interface Preview extends Analysis {
   /** What the turn is worth after charms and tiles. */
   total: number;
@@ -148,10 +160,9 @@ export function preview(
     turn: duel.turn,
   };
   let total = analysis.score;
-  // All seven (or eight) tiles at once.
-  if (placements.length >= RACK) {
-    total += 35;
-    bonuses.push({ source: "bingo", text: "+35" });
+  for (const feat of feats(placements.length, ctx.words)) {
+    total += feat.points;
+    bonuses.push({ source: feat.source, text: "+" + feat.points });
   }
   for (const p of placements)
     if (p.tile.enchant === "flame") {
@@ -330,7 +341,7 @@ export function foeTurn(
     lay(duel, move.placements, 1);
     let points = move.score;
     const bonuses: Bonus[] = [];
-    if (move.placements.length >= RACK) points += 35;
+    for (const feat of feats(move.placements.length, [move.word])) points += feat.points;
     if (duel.mode === "combat") {
       points = Math.max(1, Math.round(points * duel.foe.power));
       // Its temper grows by one every turn, up to a limit.

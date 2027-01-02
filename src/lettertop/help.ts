@@ -11,7 +11,8 @@ export const pages: { title: Text; lines: Text[] }[] = [
       ["2L en 3L vermenigvuldigen een letter, 2W en 3W het hele woord.", "2L and 3L multiply a letter, 2W and 3W the whole word."],
       ["Sleep stenen naar het bord, of tik een steen en dan een vakje.", "Drag tiles to the board, or tap a tile and then a square."],
       ["Tik eerst een leeg vakje om te typen. Nog eens tikken draait de richting.", "Tap an empty square to type. Tap it again to turn."],
-      ["Zeven stenen in één beurt levert 35 bonuspunten op.", "Using seven tiles in one turn earns 35 bonus points."],
+      ["Zeven stenen in één beurt: 35 bonuspunten, acht stenen: 50.", "Seven tiles in one turn: 35 bonus points, eight tiles: 50."],
+      ["Lange woorden: 8 letters +10, en 10 meer per letter extra.", "Long words: 8 letters +10, and 10 more per extra letter."],
     ],
   },
   {

@@ -77,6 +77,7 @@ export const enchantIds = Object.keys(enchants) as Enchant[];
 export function source(id: string): { name: Text; art: string | null } {
   if (id === "armor") return { name: ["Dikke huid", "Thick skin"], art: null };
   if (id === "bingo") return { name: ["Alle stenen", "All tiles"], art: null };
+  if (id === "long") return { name: ["Lang woord", "Long word"], art: null };
   const magic = enchantIds.find((e) => e === id);
   return magic ? { name: enchants[magic].name, art: "tile_" + magic } : { name: charm(id).name, art: "charm_" + id };
 }

@@ -611,3 +611,16 @@ void test("each region has two forks around a fixed stop with magic", () => {
   runs.advance(run);
   assert.deepEqual(run.routes.map((r) => [r.reward, r.steep]), [["tiles", false]]);
 });
+
+void test("long words and a full rack earn a bonus, upgraded or not", () => {
+  const run = runs.newRun({ seed: 3, lang: "nl", difficulty: "easy" });
+  const duel = runs.startDuel(run, 0);
+  const bonus = (word) =>
+    duels.preview(duel, across(word, CENTER - 5), dicts.nl, { ...run, charms: [] }, undefined).bonuses;
+  assert.deepEqual(bonus("BOMEN"), []);
+  assert.deepEqual(bonus("BOEKERS").map((b) => b.source), ["bingo"]);
+  assert.deepEqual(bonus("BOEKEREN").map((b) => [b.source, b.text]), [
+    ["bingo", "+50"],
+    ["long", "+10"],
+  ]);
+});

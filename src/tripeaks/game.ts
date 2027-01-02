@@ -86,10 +86,10 @@ export const LAYOUT: LayoutEntry[] = [
   { row: 3, x: 18, covers: [] },         // 27
 ];
 
-export function newState(opts: { wrap?: boolean; allFaceUp?: boolean } = {}): TriPeaksState {
+export function newState(opts: { wrap?: boolean; allFaceUp?: boolean; seed?: number } = {}): TriPeaksState {
   const wrap = opts.wrap ?? true;
   const allFaceUp = opts.allFaceUp ?? false;
-  const deck = shuffle(baseMakeDeck()).map((c) => ({ ...c, faceUp: false }));
+  const deck = shuffle(baseMakeDeck(), opts.seed).map((c) => ({ ...c, faceUp: false }));
   const tableau: TriPeaksCard[] = [];
   for (let i = 0; i < 28; i++) {
     tableau.push({ ...deck[i], removed: false });

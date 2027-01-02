@@ -16,6 +16,7 @@ for (const name of [
   "native.cjs",
   "config.cjs",
   "output/verifier.cjs",
+  "output/dealer.cjs",
   "output/game.json",
 ]) {
   inputs.push(name, hash(fs.readFileSync("desktop/" + name, "utf8").replaceAll("\r\n", "\n")));

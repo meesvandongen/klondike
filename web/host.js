@@ -1,13 +1,29 @@
 // Runs the desktop game bundle in a browser, providing what desktop/main.cjs
-// provides natively: saved profiles and keyboard commands.
+// provides natively: saved profiles, fresh deals and keyboard commands.
 import "./static/js/client.js";
 
 const game = document.body.dataset.game;
 const key = "solitaire:" + game;
 const view = document.createElement("lynx-view");
 view.nativeModulesMap = { bridge: new URL("bridge.js", import.meta.url).href };
+// Searches for winnable deals off the page's main thread.
+let dealer;
+function findDeal(list) {
+  if (!dealer) {
+    dealer = new Worker(new URL("dealer.js", import.meta.url));
+    dealer.onmessage = (event) => view.sendGlobalEvent("deal", [JSON.stringify(event.data)]);
+    // The game still deals from its built-in list.
+    dealer.onerror = (error) => {
+      console.warn("Could not find new deals", error.message);
+      dealer.terminate();
+      dealer = undefined;
+    };
+  }
+  dealer.postMessage(list);
+}
 view.onNativeModulesCall = (name, data) => {
   try {
+    if (name === "findDeal") findDeal(data.list);
     if (name === "loadProfile")
       view.sendGlobalEvent("profile", [localStorage.getItem(key) || "{}"]);
     if (name === "saveProfile") localStorage.setItem(key, JSON.stringify(data));

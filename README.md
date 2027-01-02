@@ -8,12 +8,29 @@ Each variant ships as its own executable (Klondike.exe / FreeCell.app / etc.) wi
 
 | Variant   | Mechanic           | Notes                                                   |
 |-----------|--------------------|---------------------------------------------------------|
-| Klondike  | Drag, click-to-act | Winnable-deal search on Easy and Medium                 |
+| Klondike  | Drag, click-to-act | Draw 1 or 3; harder levels deal trickier games          |
 | FreeCell  | Drag, click-to-act | 4, 2 or 1 free cells                                    |
 | Spider    | Drag, click-to-act | 1, 2 or 4 suits                                         |
 | TriPeaks  | Click only         | Chain consecutive ranks                                 |
 | Pyramid   | Click only         | Pair cards summing to 13                                |
 | Hearts    | Click only         | Trick-taking against 3 AI opponents; avoid hearts + Q♠  |
+
+## Winnable deals
+
+Every Klondike, FreeCell, Spider, TriPeaks and Pyramid deal can be won, at
+every difficulty. While you play, a background worker tries new shuffles until it can win one,
+and keeps three ready for the current setting. A deal counts only after its
+solution has been replayed through the game rules. Before one is ready, such
+as on the very first start, the game uses a seed from
+`src/shared/deals.json`, which was proven the same way, and does not use it
+again until the whole list is spent. A winnable deal can still be lost by playing
+the wrong moves; Undo steps back. Klondike difficulty follows how hard the
+solver had to work, which is only a rough guide to how hard a person finds it.
+
+Hearts hands are random, because winning depends on how the opponents play.
+
+After changing a game's rules or the shuffle, delete `desktop/output/deals` and
+run `pnpm run deals` to rebuild the lists. It takes an hour or more.
 
 ## Lettertop
 
@@ -49,8 +66,9 @@ synthesised in the browser; the desktop builds are silent.
 ## Layout
 
 - `src/<game>/game.ts` — rules engine (state, moves, win, undo, hint, auto-play).
-  Klondike adds `solver.ts` and Hearts adds `ai.ts`.
-- `src/shared/` — card types, deck, shuffle and hover highlight rules.
+  Hearts adds `ai.ts`.
+- `src/shared/` — card types, deck, shuffle, solvers, winnable deals and hover
+  highlight rules.
 - `desktop/` — the ReactLynx interface and the Lynxtron host.
 - `web/` — the browser host page for that same interface.
 

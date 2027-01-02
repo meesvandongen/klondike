@@ -12,6 +12,35 @@ function fail(...details) {
   app.exit(1);
 }
 
+// Searches for winnable deals on a second thread. The code is read here because
+// a worker cannot always load a file from inside the packaged app.
+let dealer;
+// The startup check also waits for the first fresh deal.
+let dealt = () => {};
+const firstDeal = new Promise((resolve) => (dealt = resolve));
+function findDeal(win, list) {
+  if (!dealer) {
+    const { Worker } = require("node:worker_threads");
+    const code = require("node:fs").readFileSync(
+      path.join(__dirname, "output", "dealer.cjs"),
+      "utf8",
+    );
+    dealer = new Worker(code, { eval: true });
+    dealer.on("message", (deal) => {
+      win.sendGlobalEvent("deal", JSON.stringify(deal));
+      dealt();
+    });
+    // The game still deals from its built-in list.
+    dealer.on("error", (error) => {
+      if (smoke) fail("Could not find new deals", error.message);
+      else console.warn("Could not find new deals", error.message);
+    });
+    dealer.on("exit", () => (dealer = undefined));
+    dealer.unref();
+  }
+  dealer.postMessage(list);
+}
+
 function attachControls(win) {
   const fs = require("node:fs");
   const file = path.join(app.getPath("userData"), game + "-profile.json");
@@ -27,6 +56,7 @@ function attachControls(win) {
       }
       win.sendGlobalEvent("profile", JSON.stringify(profile));
     }
+    if (name === "findDeal") findDeal(win, data.list);
     if (name === "saveProfile" && !smoke) {
       try {
         fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -165,7 +195,11 @@ app
     if (smoke) {
       setTimeout(() => fail("Timed out waiting for the game"), 30000);
       // Renderer exceptions can arrive after ready-to-show.
-      const finish = () => setTimeout(() => app.exit(0), 1500);
+      const finish = async () => {
+        // Hearts and Lettertop do not ask for deals.
+        if (!["hearts", "lettertop"].includes(game)) await firstDeal;
+        setTimeout(() => app.exit(0), 1500);
+      };
       if (linux && game === "lettertop") {
         // Start a climb and reach the first duel through the input bridge.
         const path = ["Nieuwe klim", "Op weg!", "Kies dit pad", "SPEEL"];
@@ -176,7 +210,7 @@ app
           const shown = board.layers.some((layer) => layer.text === path[stage]);
           if (stage === path.length - 1 && shown) {
             stage++;
-            finish();
+            void finish();
           } else if (item) {
             stage++;
             mainWindow.sendGlobalEvent("solitaireTap", item.id);
@@ -201,12 +235,12 @@ app
             mainWindow.sendGlobalEvent("solitaireTap", board.newGame);
           } else if (stage === 4 && item("HARD")) {
             stage++;
-            finish();
+            void finish();
           }
         });
       } else
         mainWindow.on("-lynx-message", (name) => {
-          if (name === "tableReady") finish();
+          if (name === "tableReady") void finish();
         });
     } else if (linux) attachLinuxDisplay(mainWindow);
     if (!linux) mainWindow.show();

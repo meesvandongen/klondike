@@ -39,9 +39,9 @@ function makeDeck(): Card[] {
   return baseMakeDeck().map((c) => ({ ...c, faceUp: true }));
 }
 
-export function newState(opts: { numCells?: number } = {}): FreeCellState {
+export function newState(opts: { numCells?: number; seed?: number } = {}): FreeCellState {
   const numCells = Math.max(1, Math.min(4, opts.numCells ?? 4));
-  const deck = shuffle(makeDeck());
+  const deck = shuffle(makeDeck(), opts.seed);
   const tableau: Card[][] = [[], [], [], [], [], [], [], []];
   // 4 cols of 7, 4 cols of 6 = 52
   let i = 0;

@@ -6,11 +6,17 @@ import {
   profile,
   levels,
   dealGame,
+  dealList,
+  takeSeed,
+  addSeed,
+  READY,
   dropTarget,
   clock,
   flightProgress,
   flightTime,
 } from "../desktop/controls";
+import deals from "../src/shared/deals.json";
+import { variants, prove, findSeed } from "../src/shared/winnable";
 import * as klondike from "../src/klondike/game";
 import * as freecell from "../src/freecell/game";
 import * as spider from "../src/spider/game";
@@ -252,5 +258,52 @@ void test("only the left mouse button and touch can play", () => {
   for (const button of [1, 2, 3, 4]) {
     assert.equal(primaryButton({ button }), false);
     assert.equal(primaryButton({ detail: { button } }), false);
+  }
+});
+
+void test("every solitaire setting deals from a list of winnable deals", () => {
+  const used = new Set();
+  for (const game of ["klondike", "freecell", "spider", "pyramid", "tripeaks"])
+    for (const difficulty of levels)
+      for (const draw of [1, 3]) used.add(dealList(game, { difficulty, draw }));
+  assert.deepEqual([...used].sort((a, b) => a.localeCompare(b)), Object.keys(deals).sort((a, b) => a.localeCompare(b)));
+  for (const [name, seeds] of Object.entries(deals)) {
+    assert.ok(seeds.length >= 100, name);
+    assert.equal(new Set(seeds).size, seeds.length, name);
+    // Solve one again, so a change to the rules or the shuffle cannot go unseen.
+    const variant = variants.find((v) => `${name}-`.startsWith(`${v[0]}-`));
+    assert.ok(prove(variant, seeds[0]), name + " seed " + seeds[0]);
+  }
+});
+
+void test("a new game is one of the listed deals", () => {
+  const state = dealGame("freecell", freecell, profile("freecell", { difficulty: "hard" }));
+  const cards = (s) => JSON.stringify(s.tableau);
+  assert.ok(
+    deals["freecell-1"].some(
+      (seed) => cards(freecell.newState({ numCells: 1, seed })) === cards(state),
+    ),
+  );
+});
+
+void test("listed deals are not repeated and fresh ones come first", () => {
+  const pool = { ready: {}, used: {} };
+  const taken = deals["spider-4"].map(() => takeSeed("spider-4", pool));
+  assert.equal(new Set(taken).size, deals["spider-4"].length);
+  for (const seed of [2000001, 2000001, 2000002, 2000003, 2000004])
+    addSeed("spider-4", seed, pool);
+  assert.equal(pool.ready["spider-4"].length, READY);
+  assert.equal(takeSeed("spider-4", pool), 2000001);
+  const saved = profile("spider", JSON.parse(JSON.stringify({ deals: pool })));
+  assert.deepEqual(saved.deals, pool);
+});
+
+void test("fresh seeds are proven winnable and match the difficulty", () => {
+  let n = 0;
+  const random = () => (n = (n + 0.6180339887) % 1);
+  for (const list of ["klondike-draw1-easy", "freecell-4", "tripeaks-nowrap"]) {
+    const seed = findSeed(list, random);
+    assert.ok(seed >= 1000000);
+    assert.ok(prove(variants.find((v) => list.startsWith(v[0])), seed));
   }
 });

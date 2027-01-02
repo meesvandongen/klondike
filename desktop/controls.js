@@ -1,8 +1,8 @@
-import { findSolvableState } from "../src/klondike/solver";
+import deals from "../src/shared/deals.json";
 
 export const levels = ["easy", "medium", "hard"];
 export const descriptions = {
-  klondike: ["Search for a winnable deal", "Shorter search for a winnable deal", "Random deal"],
+  klondike: ["Gentler winnable deals", "Trickier winnable deals", "Toughest winnable deals"],
   freecell: ["Four free cells", "Two free cells", "One free cell"],
   spider: ["One suit", "Two suits", "Four suits"],
   pyramid: ["Three redeals", "One redeal", "No redeals"],
@@ -37,7 +37,15 @@ export function maxZoom(game) {
 }
 export function profile(game, data = {}) {
   const count = (n) => (Number.isSafeInteger(n) && n > 0 ? n : 0);
+  // Saved seed lists, by deal list.
+  const seeds = (saved) =>
+    Object.fromEntries(
+      Object.entries(saved ?? {})
+        .filter(([list, value]) => Object.hasOwn(deals, list) && Array.isArray(value))
+        .map(([list, value]) => [list, value.filter((seed) => count(seed))]),
+    );
   return {
+    deals: { ready: seeds(data.deals?.ready), used: seeds(data.deals?.used) },
     difficulty: levels.includes(data.difficulty)
       ? data.difficulty
       : game === "hearts"
@@ -58,16 +66,48 @@ export function profile(game, data = {}) {
   };
 }
 
-export function dealGame(game, rules, options) {
+// The list in deals.json that holds the winnable deals for these settings.
+export function dealList(game, { difficulty, draw }) {
+  const level = levels.indexOf(difficulty);
+  return {
+    klondike: "klondike-draw" + draw + "-" + difficulty,
+    freecell: "freecell-" + [4, 2, 1][level],
+    spider: "spider-" + [1, 2, 4][level],
+    pyramid: "pyramid-" + [3, 1, 0][level],
+    tripeaks: "tripeaks-" + (level < 2 ? "wrap" : "nowrap"),
+  }[game];
+}
+
+// How many fresh deals to keep waiting for each setting.
+export const READY = 3;
+
+// Fresh deals found while playing come first. Until there is one, use a deal
+// from deals.json that has not been played here. pool is changed to match.
+export function takeSeed(list, pool) {
+  const fresh = pool.ready[list]?.shift();
+  if (fresh !== undefined) return fresh;
+  let used = pool.used[list] ?? [];
+  let left = deals[list].filter((seed) => !used.includes(seed));
+  // All played, faster than new ones could be found: go round again.
+  if (!left.length) [used, left] = [[], deals[list]];
+  const seed = left[Math.floor(Math.random() * left.length)];
+  pool.used[list] = [...used, seed];
+  return seed;
+}
+
+export function addSeed(list, seed, pool) {
+  const ready = pool.ready[list] ?? [];
+  if (ready.length < READY && !ready.includes(seed)) pool.ready[list] = [...ready, seed];
+}
+
+// Every solitaire deal is proven winnable. Hearts is played against opponents,
+// so its hands stay random.
+export function dealGame(game, rules, options, pool = { ready: {}, used: {} }) {
   const level = levels.indexOf(options.difficulty);
   const { draw, targetScore } = options;
-  if (game === "klondike" && level < 2) {
-    const budget = level ? { totalBudgetMs: 800, perAttemptMs: 300 } : {};
-    const deal = findSolvableState({ draw, ...budget });
-    deal.state.startedAt = Date.now();
-    return deal.state;
-  }
+  const list = dealList(game, options);
   return rules.newState({
+    seed: list && takeSeed(list, pool),
     draw,
     targetScore,
     numCells: [4, 2, 1][level],

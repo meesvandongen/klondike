@@ -11,6 +11,8 @@ fs.cpSync(path.join(core, "dist/client_prod/static"), "dist/static", { recursive
 for (const file of ["index.html", "host.js", "bridge.js"])
   fs.copyFileSync("web/" + file, "dist/" + file);
 
+require("./build-dealer.cjs")("dist/dealer.js", "browser");
+
 const page = fs.readFileSync("web/game.html", "utf8");
 const rspeedy = path.join(
   path.dirname(require.resolve("@lynx-js/rspeedy/package.json")),

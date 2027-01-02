@@ -1,4 +1,5 @@
 // The charms and the characters of the mountain. Text is [Dutch, English].
+import type { Style } from "./ai";
 import { shapes, type ScoreContext, type Trigger } from "./conditions";
 import { isVowel, type Enchant } from "./tiles";
 import type { Lang } from "./words";
@@ -27,6 +28,8 @@ const by = (shape: (c: ScoreContext) => boolean, factor: number) => (c: ScoreCon
 
 // The rarer a condition, the bigger its reward: common ones give about +3,
 // regular ones +6 or ×1¼ to ×1½, rare ones +12 or ×2.
+const again = (when: (c: ScoreContext) => boolean): Trigger => ({ on: "scored", when, act: (h) => h.again() });
+
 export const charms: Charm[] = [
   // Small, steady help. These turn up most.
   { id: "pebble", tier: 1, name: ["Kiezelsteen", "Pebble"], text: ["Elk woord: +1", "Every word: +1"], add: () => 1 },
@@ -62,6 +65,13 @@ export const charms: Charm[] = [
   { id: "mirror", tier: 3, name: ["Spiegelmeer", "Mirror Lake"], text: ["Eerste letter = laatste letter: ×2", "First letter = last letter: ×2"], times: by(shapes.firstIsLast, 2) },
   { id: "summit", tier: 3, name: ["Toppenroem", "Summit Glory"], text: ["Woorden van 6+ letters: ×1½", "Words of 6+ letters: ×1½"], times: (c) => (main(c).length >= 6 ? 1.5 : 1) },
   // These change the rules instead of a word's score.
+  // Playing again is worth a whole turn, so each asks for something you cannot
+  // do often (how often: the share of turns where it is possible at all).
+  { id: "encore", tier: 3, name: ["Toegift", "Encore"], text: ["Woord van 7+ letters: speel nog een keer", "Word of 7+ letters: play again"], trigger: again((c) => main(c).length >= 7) }, // 17%
+  { id: "carpet", tier: 3, name: ["Rode Loper", "Red Carpet"], text: ["Leg je op een 3W-vakje: speel nog een keer", "Cover a 3W square: play again"], trigger: again((c) => c.covered.includes("TW")) }, // 23%
+  { id: "haul", tier: 2, name: ["Volle Vracht", "Full Load"], text: ["6 of meer stenen leggen: speel nog een keer", "Place 6 or more tiles: play again"], trigger: again((c) => c.placed.length >= 6) }, // 13%
+  { id: "chain", tier: 2, name: ["Kettingreactie", "Chain Reaction"], text: ["4 woorden tegelijk: speel nog een keer", "4 words at once: play again"], trigger: again((c) => c.words.length >= 4) }, // 4%
+  { id: "tracks", tier: 3, name: ["Dubbelspoor", "Twin Tracks"], text: ["Leg twee losse woorden in één beurt", "Lay two separate words in one turn"] },
   { id: "pack", tier: 3, name: ["Grote Rugzak", "Big Backpack"], text: ["Je rek heeft 8 stenen", "Your rack holds 8 tiles"] },
   { id: "wool", tier: 2, name: ["Wollen Muts", "Woolly Hat"], text: ["Aanvallen doen 2 minder schade", "Attacks deal 2 less damage"] },
   { id: "phoenix", tier: 3, name: ["Vuurvogelveer", "Firebird Feather"], text: ["Eenmalig: overleef met 40 warmte", "Once: survive with 40 warmth"] },
@@ -107,28 +117,37 @@ export interface Foe {
   taunt: Text;
   rule?: BossRule;
   ruleText?: Text;
+  /** Where this one likes to look for words. */
+  style?: Style;
 }
+
+/** How each habit is told. */
+export const habits: Record<Style, Text> = {
+  greedy: ["Gulzig: duikt op gekleurde vakjes", "Greedy: dives for coloured squares"],
+  showoff: ["Opschepper: zoekt lange woorden", "Show-off: hunts for long words"],
+  blocker: ["Dwarsligger: sluit de rode vakjes af", "Blocker: shuts off the red squares"],
+};
 
 /** Per region: four who may bar the way, and the boss. */
 export const foes: Foe[][] = [
   [
     { id: "marmot", name: ["Mo de Marmot", "Mo the Marmot"], greet: ["Even wakker worden…", "Let me wake up first…"], taunt: ["Daar slaap ik niet van!", "No sleep lost over that!"] },
     { id: "hare", name: ["Haas Hella", "Hella the Hare"], greet: ["Wie het snelst spelt!", "Quickest speller wins!"], taunt: ["Te traag, klimmer!", "Too slow, climber!"] },
-    { id: "fox", name: ["Vik de Vos", "Vik the Fox"], greet: ["Ik ken alle sluiproutes.", "I know every shortcut."], taunt: ["Slim gespeeld, vind ik zelf.", "Rather clever, if I may say."] },
-    { id: "badger", name: ["Dirk de Das", "Dirk the Badger"], greet: ["Dit is míjn pad.", "This is MY path."], taunt: ["Terug naar beneden jij.", "Back down you go."] },
+    { id: "fox", style: "greedy", name: ["Vik de Vos", "Vik the Fox"], greet: ["Ik ken alle sluiproutes.", "I know every shortcut."], taunt: ["Slim gespeeld, vind ik zelf.", "Rather clever, if I may say."] },
+    { id: "badger", style: "blocker", name: ["Dirk de Das", "Dirk the Badger"], greet: ["Dit is míjn pad.", "This is MY path."], taunt: ["Terug naar beneden jij.", "Back down you go."] },
     { id: "ibex", name: ["Burgemeester Bok", "Mayor Ibex"], greet: ["In mijn dorp spreekt men in hele woorden.", "In my town we speak in real words."], taunt: ["Bij raadsbesluit: au!", "By council decree: ouch!"], rule: "short", ruleText: ["Woorden onder 3 letters doen niets", "Words under 3 letters do nothing"] },
   ],
   [
-    { id: "raven", name: ["Raaf Roos", "Roos the Raven"], greet: ["Glimmende woorden, graag.", "Shiny words, please."], taunt: ["Die pik ik in!", "I'll be taking that!"] },
+    { id: "raven", style: "showoff", name: ["Raaf Roos", "Roos the Raven"], greet: ["Glimmende woorden, graag.", "Shiny words, please."], taunt: ["Die pik ik in!", "I'll be taking that!"] },
     { id: "lynx", name: ["Lotte de Lynx", "Lotte the Lynx"], greet: ["Ik zag je al van ver.", "I saw you coming."], taunt: ["Raak.", "Got you."] },
     { id: "wolf", name: ["Wout de Wolf", "Wout the Wolf"], greet: ["Samen huilen of tegen elkaar?", "Howl together, or fight?"], taunt: ["Awoe!", "Awoo!"] },
-    { id: "eagle", name: ["Aria de Arend", "Aria the Eagle"], greet: ["Van boven zie ik elk vakje.", "From above I see every square."], taunt: ["Duikvlucht!", "Dive!"] },
-    { id: "owl", name: ["Professor Oehoe", "Professor Hoot"], greet: ["Klinkers zijn voor beginners.", "Vowels are for beginners."], taunt: ["Onvoldoende. Volgende!", "Fail. Next!"], rule: "vowels", ruleText: ["Klinkers zijn niets waard", "Vowels are worth nothing"] },
+    { id: "eagle", style: "greedy", name: ["Aria de Arend", "Aria the Eagle"], greet: ["Van boven zie ik elk vakje.", "From above I see every square."], taunt: ["Duikvlucht!", "Dive!"] },
+    { id: "owl", style: "showoff", name: ["Professor Oehoe", "Professor Hoot"], greet: ["Klinkers zijn voor beginners.", "Vowels are for beginners."], taunt: ["Onvoldoende. Volgende!", "Fail. Next!"], rule: "vowels", ruleText: ["Klinkers zijn niets waard", "Vowels are worth nothing"] },
   ],
   [
-    { id: "bear", name: ["Bruno de Beer", "Bruno the Bear"], greet: ["Grom. Woorden. Nu.", "Grr. Words. Now."], taunt: ["Berenklap!", "Bear hug!"] },
+    { id: "bear", style: "blocker", name: ["Bruno de Beer", "Bruno the Bear"], greet: ["Grom. Woorden. Nu.", "Grr. Words. Now."], taunt: ["Berenklap!", "Bear hug!"] },
     { id: "wolf", art: "greywolf", name: ["Oude Grijsvacht", "Old Greyfur"], greet: ["Weinigen komen zo hoog.", "Few climb this high."], taunt: ["De kou wint altijd.", "The cold always wins."] },
-    { id: "eagle", art: "stormeagle", name: ["De Stormarend", "The Storm Eagle"], greet: ["Hoor je de wind?", "Do you hear the wind?"], taunt: ["Waai maar weg!", "Blow away!"] },
+    { id: "eagle", style: "greedy", art: "stormeagle", name: ["De Stormarend", "The Storm Eagle"], greet: ["Hoor je de wind?", "Do you hear the wind?"], taunt: ["Waai maar weg!", "Blow away!"] },
     { id: "lynx", art: "snowlynx", name: ["De Sneeuwlynx", "The Snow Lynx"], greet: ["Stil. De sneeuw luistert.", "Hush. The snow listens."], taunt: ["Je zag me niet.", "You never saw me."] },
     { id: "yeti", name: ["De IJskoning", "The Ice King"], greet: ["Niemand spelt op mijn top!", "Nobody spells on my summit!"], taunt: ["BEVRIES!", "FREEZE!"], rule: "ice", ruleText: ["Premies bevroren; 1 steen zit vast", "Premiums freeze; one tile is stuck"] },
   ],
@@ -136,23 +155,23 @@ export const foes: Foe[][] = [
   [
     { id: "mammoth", name: ["Moos de Mammoet", "Moos the Mammoth"], greet: ["Kleine woordjes? Die voel ik niet.", "Little words? I can't feel them."], taunt: ["Stamp!", "Stomp!"], rule: "armor", ruleText: ["Woorden onder 4 letters doen maar half", "Words under 4 letters do half"] },
     { id: "bat", name: ["Vera de Vleermuis", "Vera the Bat"], greet: ["Jouw warmte smaakt vast heerlijk.", "I bet your warmth tastes lovely."], taunt: ["Mmm, dank je.", "Mmm, thank you."], rule: "drain", ruleText: ["Wat hij je afpakt, krijgt hij erbij", "Heals by the damage it deals"] },
-    { id: "squirrel", name: ["Knabbel de Eekhoorn", "Nibbles the Squirrel"], greet: ["Mooie steentjes heb je daar…", "Nice tiles you've got there…"], taunt: ["Voor de wintervoorraad!", "For the winter stash!"], rule: "thief", ruleText: ["Ruilt elke beurt een steen van je rek", "Swaps one of your tiles every turn"] },
-    { id: "boar", name: ["Everzwijn Ed", "Ed the Boar"], greet: ["Maak het kort, ik word snel kwaad.", "Be quick, I anger easily."], taunt: ["En het wordt nog erger!", "And it only gets worse!"], rule: "rage", ruleText: ["Elke beurt slaat hij 1 harder", "Hits 1 harder every turn"] },
+    { id: "squirrel", style: "greedy", name: ["Knabbel de Eekhoorn", "Nibbles the Squirrel"], greet: ["Mooie steentjes heb je daar…", "Nice tiles you've got there…"], taunt: ["Voor de wintervoorraad!", "For the winter stash!"], rule: "thief", ruleText: ["Ruilt elke beurt een steen van je rek", "Swaps one of your tiles every turn"] },
+    { id: "boar", style: "blocker", name: ["Everzwijn Ed", "Ed the Boar"], greet: ["Maak het kort, ik word snel kwaad.", "Be quick, I anger easily."], taunt: ["En het wordt nog erger!", "And it only gets worse!"], rule: "rage", ruleText: ["Elke beurt slaat hij 1 harder", "Hits 1 harder every turn"] },
     { id: "dragon", name: ["De Wolkendraak", "The Cloud Dragon"], greet: ["Boven de top begint mijn rijk.", "Above the summit, my realm begins."], taunt: ["Voel de storm!", "Feel the storm!"], rule: "storm", ruleText: ["Premies bevroren en elke beurt harder", "Premiums freeze, and it hits harder each turn"] },
   ],
   // The Northern Lights.
   [
     { id: "hare", art: "snowhare", name: ["Poolhaas Pien", "Pien the Arctic Hare"], greet: ["Zo wit dat je me niet ziet.", "So white you can't see me."], taunt: ["Weg is je steen!", "There goes your tile!"], rule: "thief", ruleText: ["Ruilt elke beurt een steen van je rek", "Swaps one of your tiles every turn"] },
-    { id: "fox", art: "snowfox", name: ["Poolvos Fenna", "Fenna the Arctic Fox"], greet: ["Klinkers smelten hier weg.", "Vowels melt away up here."], taunt: ["Mooi niet!", "Not a chance!"], rule: "vowels", ruleText: ["Klinkers zijn niets waard", "Vowels are worth nothing"] },
-    { id: "owl", art: "snowowl", name: ["Sneeuwuil Sem", "Sem the Snowy Owl"], greet: ["Oehoe. Lange woorden, graag.", "Hoo. Long words, please."], taunt: ["Te kort door de bocht.", "Far too short."], rule: "armor", ruleText: ["Woorden onder 4 letters doen maar half", "Words under 4 letters do half"] },
+    { id: "fox", style: "greedy", art: "snowfox", name: ["Poolvos Fenna", "Fenna the Arctic Fox"], greet: ["Klinkers smelten hier weg.", "Vowels melt away up here."], taunt: ["Mooi niet!", "Not a chance!"], rule: "vowels", ruleText: ["Klinkers zijn niets waard", "Vowels are worth nothing"] },
+    { id: "owl", style: "showoff", art: "snowowl", name: ["Sneeuwuil Sem", "Sem the Snowy Owl"], greet: ["Oehoe. Lange woorden, graag.", "Hoo. Long words, please."], taunt: ["Te kort door de bocht.", "Far too short."], rule: "armor", ruleText: ["Woorden onder 4 letters doen maar half", "Words under 4 letters do half"] },
     { id: "wolf", art: "moonwolf", name: ["Maanwolf Mika", "Mika the Moon Wolf"], greet: ["Het licht maakt me wild.", "The lights make me wild."], taunt: ["Nog harder!", "Harder still!"], rule: "rage", ruleText: ["Elke beurt slaat hij 1 harder", "Hits 1 harder every turn"] },
     { id: "ibex", art: "auroraibex", name: ["De Lichtbok", "The Aurora Ibex"], greet: ["Dans mee onder het noorderlicht.", "Dance with me under the lights."], taunt: ["Verblind!", "Dazzled!"], rule: "storm", ruleText: ["Premies bevroren en elke beurt harder", "Premiums freeze, and it hits harder each turn"] },
   ],
   // The Hot Springs.
   [
     { id: "marmot", art: "steammarmot", name: ["Stoommarmot Stan", "Stan the Steam Marmot"], greet: ["Lekker warm hier, hè?", "Nice and warm, isn't it?"], taunt: ["Dat warmt me op!", "That warms me up!"], rule: "drain", ruleText: ["Wat hij je afpakt, krijgt hij erbij", "Heals by the damage it deals"] },
-    { id: "badger", art: "emberbadger", name: ["Koolas Kiki", "Kiki the Ember Badger"], greet: ["Mijn vacht is vuurvast.", "My coat is fireproof."], taunt: ["Gloeiend heet!", "Red hot!"], rule: "armor", ruleText: ["Woorden onder 4 letters doen maar half", "Words under 4 letters do half"] },
-    { id: "bear", art: "lavabear", name: ["Lavabeer Lars", "Lars the Lava Bear"], greet: ["Ik kook al bijna.", "I'm nearly boiling."], taunt: ["Uitbarsting!", "Eruption!"], rule: "rage", ruleText: ["Elke beurt slaat hij 1 harder", "Hits 1 harder every turn"] },
+    { id: "badger", style: "blocker", art: "emberbadger", name: ["Koolas Kiki", "Kiki the Ember Badger"], greet: ["Mijn vacht is vuurvast.", "My coat is fireproof."], taunt: ["Gloeiend heet!", "Red hot!"], rule: "armor", ruleText: ["Woorden onder 4 letters doen maar half", "Words under 4 letters do half"] },
+    { id: "bear", style: "blocker", art: "lavabear", name: ["Lavabeer Lars", "Lars the Lava Bear"], greet: ["Ik kook al bijna.", "I'm nearly boiling."], taunt: ["Uitbarsting!", "Eruption!"], rule: "rage", ruleText: ["Elke beurt slaat hij 1 harder", "Hits 1 harder every turn"] },
     { id: "lynx", art: "firelynx", name: ["Vuurlynx Lou", "Lou the Fire Lynx"], greet: ["Pas op je stenen.", "Mind your tiles."], taunt: ["Gepikt in de damp!", "Snatched in the steam!"], rule: "thief", ruleText: ["Ruilt elke beurt een steen van je rek", "Swaps one of your tiles every turn"] },
     { id: "yeti", art: "fireyeti", name: ["De Gloedreus", "The Ember Giant"], greet: ["Niemand verlaat mijn bad.", "Nobody leaves my bath."], taunt: ["Sissen maar!", "Sizzle!"], rule: "drain", ruleText: ["Wat hij je afpakt, krijgt hij erbij", "Heals by the damage it deals"] },
   ],

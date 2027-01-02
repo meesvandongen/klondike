@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import words from "../desktop/output/words.json";
 import { decode, isFamiliar, isWord } from "../src/lettertop/words";
-import { analyse, emptyBoard, premiumAt, CENTER, SIZE } from "../src/lettertop/board";
+import { analyse, emptyBoard, premiumAt, wildLayout, CENTER, SIZE } from "../src/lettertop/board";
 import { chooseMove, findMoves } from "../src/lettertop/ai";
 import { charm, charms, foes } from "../src/lettertop/content";
 import * as duels from "../src/lettertop/duel";
@@ -566,7 +566,7 @@ void test("the climb goes on past the summit, harder in health and damage only",
   run.step = runs.STEPS - 1;
   const above = runs.foeFor(run, route);
   assert.ok(above.maxHp > summit.maxHp && above.power > summit.power);
-  assert.deepEqual(above.skill, summit.skill);
+  assert.deepEqual([above.skill.sharpness, above.skill.reach], [summit.skill.sharpness, summit.skill.reach]);
   // New animals live up there.
   assert.equal(above.region, runs.REGIONS);
   // Owning every charm still leaves something to choose.
@@ -869,4 +869,90 @@ void test("you set out with one amulet, and a steep path gives two tiles", () =>
   assert.equal(a.screen, "path");
   assert.equal(a.saved.run.step, 1);
   assert.equal(a.saved.run.bag.filter((t) => t.enchant).length, 2);
+});
+
+void test("a wild board keeps its squares, mirrored, off the middle lines", () => {
+  const layout = wildLayout((items) => [...items].reverse());
+  const count = (of) => of.filter((p) => p === "TW").length;
+  assert.equal(layout[CENTER], "ST");
+  assert.equal(count(layout), count(Array.from({ length: SIZE * SIZE }, (_, i) => premiumAt(i))));
+  for (let cell = 0; cell < SIZE * SIZE; cell++) {
+    assert.equal(layout[cell], layout[SIZE * SIZE - 1 - cell]);
+    const edge = [0, SIZE - 1].includes(Math.floor(cell / SIZE)) || [0, SIZE - 1].includes(cell % SIZE);
+    if (layout[cell] === "TW") assert.ok(edge, "triple off the edge");
+    if (cell !== CENTER && (Math.floor(cell / SIZE) === 5 || cell % SIZE === 5)) assert.equal(layout[cell], "");
+  }
+  const run = runs.newRun({ seed: 3, lang: "nl", difficulty: "medium" });
+  assert.equal(runs.startDuel(run).layout, undefined, "the first duel is always the usual board");
+  run.routes[0].wild = true;
+  const duel = runs.startDuel(run);
+  assert.equal(duel.layout.length, SIZE * SIZE);
+  duel.layout = Array(SIZE * SIZE).fill("");
+  duel.layout[CENTER] = "TW";
+  assert.equal(duels.preview(duel, across("ZON"), dicts.nl, run, undefined).score, 18);
+});
+
+void test("the play-again amulets each ask for something hard, and give one more go", () => {
+  const short = bench(["encore", "haul", "chain", "carpet"]);
+  lay(short, across("BOMEN"));
+  assert.equal(short.duel.toMove, 1, "five letters on plain squares earns nothing");
+  const again = bench(["haul"]);
+  lay(again, across("HERFST", CENTER - 2));
+  assert.equal(again.duel.toMove, 0);
+  assert.equal(again.duel.turn, 0);
+  // The same again does not earn a third.
+  again.duel.board.fill(null);
+  lay(again, across("HERFST", CENTER - 2).map((p, i) => ({ ...p, tile: { ...p.tile, id: 700 + i } })));
+  assert.equal(again.duel.toMove, 1);
+  // Each reads its own condition.
+  const met = (id, context) => charm(id).trigger.when(context);
+  const context = { words: ["HERFSTEN"], placed: ["H", "E"], covered: ["TW"] };
+  assert.ok(met("encore", context) && met("carpet", context));
+  assert.ok(!met("haul", context) && !met("chain", context));
+  assert.ok(met("chain", { words: ["EN", "NE", "OF", "OM"] }) && !met("carpet", { covered: ["DW"] }));
+});
+
+void test("twin tracks lets you lay two separate words", () => {
+  const { run, duel } = bench();
+  for (const p of across("ZON")) duel.board[p.cell] = { ...p.tile, as: p.as, owner: 1 };
+  // Under the Z and under the N, not in one line.
+  const two = [
+    { cell: CENTER + SIZE, tile: { id: 60, letter: "E" }, as: "E" },
+    { cell: CENTER + 2 - SIZE, tile: { id: 61, letter: "E" }, as: "E" },
+  ];
+  assert.equal(duels.preview(duel, two, dicts.nl, run, undefined).error, "line");
+  run.charms = ["tracks"];
+  const result = duels.preview(duel, two, dicts.nl, run, undefined);
+  assert.equal(result.error, null);
+  assert.equal(result.words.length, 2);
+  assert.equal(result.total, result.words[0].score + result.words[1].score);
+});
+
+// A board in mid-game, with plenty to choose from.
+const busy = () => {
+  const board = emptyBoard();
+  for (const p of across("STERAN", CENTER - 2)) board[p.cell] = { ...p.tile, as: p.as, owner: 0 };
+  const rack = tiles("ONDEAIT", 100);
+  return { board, rack, moves: findMoves(board, rack, dicts.nl, "nl").filter((m) => m.common) };
+};
+const many = (style, sharpness) => {
+  const { board, rack, moves } = busy();
+  return Array.from({ length: 80 }, (_, i) =>
+    chooseMove(moves, rack, "nl", { sharpness, reach: 11, style }, { seed: i + 1 }, { board }),
+  );
+};
+
+void test("an opponent who misses nothing takes the best play, a dim one rarely", () => {
+  const best = Math.max(...busy().moves.map((m) => m.score));
+  assert.ok(many(undefined, 1)[0].score >= best - 12);
+  const dim = many(undefined, 0.2);
+  assert.ok(dim.reduce((n, m) => n + m.score, 0) / dim.length < best * 0.6);
+});
+
+void test("habits differ: greed covers red squares, a show-off lays longer words", () => {
+  const red = (moves) => moves.filter((m) => m.placements.some((p) => ["TW", "DW"].includes(premiumAt(p.cell)))).length;
+  assert.ok(red(many("greedy", 0.4)) > red(many(undefined, 0.4)));
+  const length = (moves) => moves.reduce((n, m) => n + m.word.length, 0);
+  assert.ok(length(many("showoff", 0.4)) > length(many(undefined, 0.4)));
+  assert.ok(foes[0].some((foe) => foe.style) && foes[1].some((foe) => foe.style));
 });

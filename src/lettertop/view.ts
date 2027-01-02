@@ -1,6 +1,6 @@
 // Every screen, drawn from the application state at a moment in time.
-import { CENTER, SIZE, premiumAt } from "./board";
-import { charm, charms, enchants, foes, regions, say, source } from "./content";
+import { CENTER, SIZE, premiumOf } from "./board";
+import { charm, charms, enchants, foes, habits, regions, say, source } from "./content";
 import type { Foe, Text } from "./content";
 import { canvas, cream, gold, green, ink, muted, red, type Canvas, type Layer, type Scene, type Tip } from "./draw";
 import { rackSize, type Duel } from "./duel";
@@ -372,7 +372,9 @@ function routeCard(ctx: Ctx, run: Run, route: Route, index: number, y: number) {
   const tough = route.steep || boss;
   const id = cardFrame(ctx, x, y, 406, 240, () => game.fight(app, index), tough);
   const single = !boss && run.routes.length < 2;
-  const title = boss ? t("DE BAAS", "THE BOSS") : single ? t("VASTE HALTE · IEDEREEN KOMT HIER LANGS", "FIXED STOP · EVERYONE PASSES HERE") : route.steep ? t("STEIL PAD", "STEEP PATH") : t("RUSTIG PAD", "GENTLE PATH");
+  const kind = boss ? t("DE BAAS", "THE BOSS") : single ? t("VASTE HALTE · IEDEREEN KOMT HIER LANGS", "FIXED STOP · EVERYONE PASSES HERE") : route.steep ? t("STEIL PAD", "STEEP PATH") : t("RUSTIG PAD", "GENTLE PATH");
+  const title = route.wild ? kind + " · " + t("WILD BORD", "WILD BOARD") : kind;
+  const traits = [foe.ruleText, foe.style && habits[foe.style]].filter(Boolean) as Text[];
   c.text(title, x + 16, y + 16, 374, 14, tough ? red : green, id);
   c.image(foeArt(foe, "idle"), x + 18, y + 40, 92, 92, id);
   c.paragraph(s(foe.name), x + 12, y + 136, 104, 13, gold, id);
@@ -386,15 +388,16 @@ function routeCard(ctx: Ctx, run: Run, route: Route, index: number, y: number) {
     c.text(value, x + 196, y + 46 + i * 30, 186, 13, cream, id);
   });
   // The boss shows its rule on the map; others with a trick show it here.
-  if (foe.ruleText) {
+  if (traits.length) {
     c.box(x + 10, y + 184, 386, 24, { fill: "#6b2136cc", radius: 8 }, id);
-    c.text(s(foe.ruleText), x + 16, y + 189, 374, 12, cream, id);
+    // A rule matters more than a habit, when there is room for one line only.
+    c.text(s(traits[0]), x + 16, y + 189, 374, 12, cream, id);
   }
   c.image(reward.art, x + 128, y + 110, 52, 52, id);
   c.text(boss ? t("ALS JE WINT", "IF YOU WIN") : t("BELONING", "REWARD"), x + 188, y + 108, 196, 10, muted, id, "left");
   c.text(s(reward.name), x + 188, y + 122, 196, 15, gold, id, "left");
   c.paragraph(s(reward.about), x + 186, y + 144, 202, 11, cream, id, "left");
-  c.text(single || boss ? t("Op weg", "Onwards") : t("Kies dit pad", "Take this path"), x + 16, y + (foe.ruleText ? 214 : 200), 374, 15, tough ? red : green, id);
+  c.text(single || boss ? t("Op weg", "Onwards") : t("Kies dit pad", "Take this path"), x + 16, y + (traits.length ? 214 : 200), 374, 15, tough ? red : green, id);
   c.claim(start, id);
 }
 
@@ -568,7 +571,7 @@ function board(ctx: Ctx, duel: Duel) {
   const held = game.myTurn(app) ? game.rackLeft(app).find((item) => item.id === app.picked) : undefined;
   for (let cell = 0; cell < SIZE * SIZE; cell++) {
     const p = cellXY(cell);
-    const premium = premiumAt(cell);
+    const premium = premiumOf(duel.layout, cell);
     const id = c.bind(() => game.tapCell(app, cell));
     const ice = frozen && !!premium && premium !== "ST";
     const special = duel.specials?.find((other) => other.cell === cell);
@@ -723,10 +726,13 @@ function foePanel(ctx: Ctx, duel: Duel) {
   } else {
     const health = drained(app, "hit", duel.foe.hp, now);
     c.bar(22, 182, 142, health.value, duel.foe.maxHp, "#d4566a", health.ghost);
-    if (foe.ruleText) {
-      c.box(16, 204, 154, 52, { fill: "#5a1f30cc", stroke: "#e38b91", radius: 8 });
-      c.paragraph(s(foe.ruleText), 20, 212, 146, 11, cream);
-    }
+    // The house rule, then the habit.
+    const traits = [foe.ruleText, foe.style && habits[foe.style]].filter(Boolean) as Text[];
+    traits.forEach((trait, i) => {
+      const y = 202 + i * 40;
+      c.box(16, y, 154, 38, { fill: i || !foe.ruleText ? "#1c3a5acc" : "#5a1f30cc", stroke: i || !foe.ruleText ? "#7fb0d8" : "#e38b91", radius: 8 });
+      c.paragraph(s(trait), 20, y + 5, 146, 10, cream);
+    });
   }
   if (!classic) {
     const run = app.saved.run!;

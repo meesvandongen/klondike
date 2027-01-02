@@ -51,6 +51,10 @@ opponents; your word score is the damage you deal, and theirs costs warmth.
 - **Magic tiles and the workbench**: gentle paths give a magic tile or the
   workbench (remove, double or keep a letter); steep paths give two magic tiles,
   on letters you pick. When cold you may take cocoa instead.
+- **Opponents**: they take the best play they happen to notice, so short words
+  and coloured squares catch their eye. Some are greedy, show off long words or
+  shut off the red squares. Now and then a path has a wild board, with the
+  coloured squares somewhere else.
 - **Hints**: three per region lay out your strongest word.
 - **Modes**: new climb, a daily climb (the same mountain for everyone) and a
   classic duel with a full bag.

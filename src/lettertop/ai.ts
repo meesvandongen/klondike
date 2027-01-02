@@ -1,6 +1,6 @@
 // The opponent: every legal word is generated from the word graph (after Appel
 // and Jacobson), then one is chosen to match the opponent's skill.
-import { analyse, isEmpty, CENTER, SIZE } from "./board";
+import { analyse, isEmpty, premiumOf, CENTER, SIZE } from "./board";
 import type { Board, Placement, ScoreRules } from "./board";
 import { child, END, isFamiliar, LAST, type Dictionary, type Lang } from "./words";
 import type { Tile } from "./tiles";
@@ -12,14 +12,19 @@ export interface Move {
   word: string;
   score: number;
   common: boolean;
+  /** How many words it forms at once. */
+  words: number;
 }
 
+/** A habit: where an opponent looks, and what they will pay for it. */
+export type Style = "greedy" | "showoff" | "blocker";
+
 export interface Skill {
-  /** 0 picks at random among modest words, 1 always plays the best. */
+  /** 0 spots only the obvious, 1 misses nothing. */
   sharpness: number;
   /** Longest word this opponent thinks of. */
   reach: number;
-  /** Sticks to everyday words. */
+  style?: Style;
 }
 
 const ANY = (1 << 26) - 1;
@@ -171,7 +176,7 @@ export function findMoves(
     const result = analyse(board, placed, dict, lang, rules);
     if (result.error) return;
     const common = result.words.every((w) => isFamiliar(dict, w.word));
-    moves.set(key, { placements: [...placed], word, score: result.score, common });
+    moves.set(key, { placements: [...placed], word, score: result.score, common, words: result.words.length });
   }
 
   return [...moves.values()];
@@ -197,23 +202,91 @@ function leave(rack: Tile[], move: Move, lang: Lang): number {
   return value - Math.abs(vowels - count * 0.45) * 1.5;
 }
 
+/** What an opponent can see of the board it is playing on. */
+export interface Sight {
+  board: Board;
+  rules?: ScoreRules;
+  /** Squares with something extra on them, past the summit. */
+  marked?: number[];
+}
+
+const BRIGHT = { "": 1, ST: 1, DL: 1.5, TL: 3, DW: 4, TW: 8 } as const;
+
+const premiums = (move: Move, sight: Sight) =>
+  sight.rules?.frozen ? [] : move.placements.map((p) => premiumOf(sight.rules?.layout, p.cell));
+
+// How easy a play is to spot: short words jump out, and so do bright squares.
+function ease(move: Move, sight: Sight | undefined, style: Style | undefined) {
+  const length = style === "showoff" ? 0.15 : 0.55;
+  const cost =
+    length * (move.word.length - 2) + 0.35 * (move.placements.length - 1) + 0.5 * (move.words - 1);
+  let bright = 1;
+  if (sight) {
+    for (const premium of premiums(move, sight)) bright = Math.max(bright, BRIGHT[premium]);
+    if (move.placements.some((p) => sight.marked?.includes(p.cell))) bright = Math.max(bright, 5);
+  }
+  return Math.exp(-cost) * (style === "greedy" ? bright * bright : bright);
+}
+
+// The red squares this play would leave within reach of the other side.
+function opens(move: Move, sight: Sight) {
+  let worth = 0;
+  for (let cell = 0; cell < SIZE * SIZE; cell++) {
+    const premium = premiumOf(sight.rules?.layout, cell);
+    if ((premium !== "TW" && premium !== "DW") || sight.board[cell]) continue;
+    if (move.placements.some((p) => p.cell === cell)) continue;
+    const near = move.placements.some((p) => {
+      const row = Math.abs(Math.floor(p.cell / SIZE) - Math.floor(cell / SIZE));
+      const col = Math.abs((p.cell % SIZE) - (cell % SIZE));
+      return (!row && col <= 3) || (!col && row <= 3);
+    });
+    if (near) worth += premium === "TW" ? 9 : 4;
+  }
+  return worth;
+}
+
+// What a habit adds to how much an opponent likes a play.
+function taste(move: Move, sight: Sight | undefined, style: Style | undefined) {
+  if (style === "showoff") return 3 * (move.word.length - 3);
+  if (!sight) return 0;
+  const covered = premiums(move, sight).filter((p) => p === "TW" || p === "DW").length;
+  if (style === "greedy") return 6 * covered;
+  if (style === "blocker") return 8 * covered - opens(move, sight);
+  return 0;
+}
+
+// How much of the board an opponent takes in, fitted so that the average word
+// is worth what it was when they picked from a list (scripts/balance.ts).
+const attention = (sharpness: number) => (sharpness >= 0.99 ? Infinity : Math.exp(NOTICE.a + NOTICE.b * sharpness));
+export const NOTICE = { a: -4.2, b: 6 };
+
 export function chooseMove(
   moves: Move[],
   rack: Tile[],
   lang: Lang,
   skill: Skill,
   rng: Rng,
+  sight?: Sight,
 ): Move | undefined {
   // An opponent never plays a word you are unlikely to know, at any strength.
   const pool = moves.filter((m) => m.common);
   if (!pool.length) return;
   const rank = (m: Move) =>
-    m.score + (skill.sharpness > 0.85 ? leave(rack, m, lang) * 0.6 : 0);
+    m.score + taste(m, sight, skill.style) + (skill.sharpness > 0.85 ? leave(rack, m, lang) * 0.6 : 0);
   const sorted = pool.map((m) => [rank(m), m] as const).sort((a, b) => b[0] - a[0]);
-  // Weaker opponents settle for a word further down the list.
-  const slack = 1 - skill.sharpness;
-  const at = Math.floor(sorted.length * slack * slack * (0.35 + 0.65 * next(rng)));
-  return sorted[Math.min(sorted.length - 1, at)][1];
+  // The best play they happen to notice; failing that, the most obvious one.
+  const keen = attention(skill.sharpness);
+  let obvious = sorted[0][1];
+  let clearest = 0;
+  for (const [, move] of sorted) {
+    const seen = ease(move, sight, skill.style);
+    if (keen === Infinity || next(rng) < keen * seen) return move;
+    if (seen > clearest) {
+      clearest = seen;
+      obvious = move;
+    }
+  }
+  return obvious;
 }
 
 /** The strongest play with familiar words, or failing that any: the hint. */

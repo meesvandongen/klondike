@@ -1,6 +1,6 @@
 // One word duel: a shared board, two racks, turn by turn.
-import { analyse, emptyBoard, fill, premiumAt } from "./board";
-import type { Analysis, Board, Placement, ScoreRules } from "./board";
+import { analyse, emptyBoard, fill, premiumOf, wildLayout } from "./board";
+import type { Analysis, Board, Placement, Premium, ScoreRules } from "./board";
 import { bestMove, chooseMove, findMoves, type Skill } from "./ai";
 import type { Hands, Moment, ScoreContext, States, Trigger } from "./conditions";
 import { charm, enchants, type BossRule } from "./content";
@@ -69,6 +69,11 @@ export interface Duel {
   specials?: Special[];
   /** Words you have laid in this duel. */
   words?: number;
+  /** A wild board's squares. */
+  layout?: Premium[];
+  /** You get to play again, and whether this already is that second go. */
+  again?: boolean;
+  repeated?: boolean;
 }
 
 /** What a climb brings into a duel. */
@@ -121,6 +126,11 @@ export function signal(
         own.bonus = (own.bonus ?? 0) + amount;
         tell(own.letter + " is nu " + amount + " meer waard", own.letter + " is now worth " + amount + " more");
       },
+      again() {
+        if (duel.repeated) return;
+        duel.again = true;
+        tell("speel nog een keer", "play again");
+      },
       bless() {
         const plain = loadout.bag.filter((t) => !t.enchant && t.letter !== "?");
         if (!plain.length) return;
@@ -153,11 +163,11 @@ export function statesOf(duel: Duel, loadout?: Loadout, enchant?: Enchant): Stat
 
 // The squares each land past the summit adds, well inside the board.
 const SPECIAL: Record<number, Special["kind"]> = { 3: "gold", 4: "half", 5: "camp" };
-function specialsFor(region: number, rng: Rng): Special[] {
+function specialsFor(region: number, rng: Rng, layout?: Premium[]): Special[] {
   const kind = SPECIAL[region];
   if (!kind) return [];
   const free = Array.from({ length: 121 }, (_, cell) => cell).filter(
-    (cell) => !premiumAt(cell) && Math.abs(Math.floor(cell / 11) - 5) <= 3 && Math.abs((cell % 11) - 5) <= 3,
+    (cell) => !premiumOf(layout, cell) && Math.abs(Math.floor(cell / 11) - 5) <= 3 && Math.abs((cell % 11) - 5) <= 3,
   );
   return shuffle(rng, free).slice(0, 4).map((cell) => ({ cell, kind }));
 }
@@ -188,9 +198,12 @@ export function newDuel(options: {
   foe: Duel["foe"];
   rng: Rng;
   loadout?: Loadout;
+  /** The coloured squares lie somewhere else. */
+  wild?: boolean;
 }): Duel {
-  const { mode, lang, foe, rng, loadout } = options;
+  const { mode, lang, foe, rng, loadout, wild } = options;
   const source = loadout ? loadout.bag.map((t) => ({ ...t })) : fullBag(lang);
+  const layout = wild ? wildLayout((items) => shuffle(rng, [...items])) : undefined;
   const duel: Duel = {
     mode,
     lang,
@@ -213,7 +226,8 @@ export function newDuel(options: {
     over: null,
     events: [],
     gains: [],
-    specials: mode === "combat" ? specialsFor(foe.region, rng) : [],
+    layout,
+    specials: mode === "combat" ? specialsFor(foe.region, rng, layout) : [],
     words: 0,
   };
   signal(duel, "duelStart", loadout, rng);
@@ -252,6 +266,7 @@ export function contextOf(
 ): ScoreContext {
   return {
     lang: duel.lang,
+    covered: placements.map((p) => premiumOf(duel.layout, p.cell)).filter(Boolean),
     words: analysis.words.map((w) => w.word),
     horizontal: analysis.horizontal,
     placed: placements.map((p) => p.as),
@@ -262,6 +277,13 @@ export function contextOf(
     states: statesOf(duel, loadout),
   };
 }
+
+/** The rules a word is read by, for you or for your opponent. */
+export const rulesFor = (duel: Duel, boss: BossRule | undefined, loadout?: Loadout): ScoreRules => ({
+  ...scoreRules(boss),
+  layout: duel.layout,
+  split: !!loadout?.charms.includes("tracks"),
+});
 
 const covered = (duel: Duel, placements: Placement[]) =>
   (duel.specials ?? []).filter((special) => placements.some((p) => p.cell === special.cell));
@@ -280,7 +302,7 @@ export function preview(
   loadout: Loadout | undefined,
   boss: BossRule | undefined,
 ): Preview {
-  const analysis = analyse(duel.board, placements, dict, duel.lang, scoreRules(boss));
+  const analysis = analyse(duel.board, placements, dict, duel.lang, rulesFor(duel, boss, loadout));
   const bonuses: Bonus[] = [];
   if (analysis.error && analysis.error !== "word")
     return { ...analysis, total: 0, bonuses, blocked: false };
@@ -393,11 +415,12 @@ export function playWord(
   duel.events = [];
   duel.gains = [];
   const note = (moment: Moment, tile?: Tile) => signal(duel, moment, loadout, rng, tile, context);
+  duel.again = false;
   for (const word of result.words)
     for (const cell of word.cells) if (duel.board[cell]) note("builtOn", duel.board[cell]!);
   for (const p of placements) note("played", p.tile);
   for (const tile of duel.rack) if (!used.has(tile.id)) note("rested", tile);
-  if (placements.some((p) => premiumAt(p.cell)) || special.length) note("premium");
+  if (placements.some((p) => premiumOf(duel.layout, p.cell)) || special.length) note("premium");
   if (!duel.words) note("firstWord");
   note("scored");
   duel.words = (duel.words ?? 0) + 1;
@@ -427,8 +450,13 @@ export function playWord(
   } else duel.scores[0] += result.total;
   if (duel.over === "won") note("duelWon");
   replace(duel, used, rng, loadout);
-  endTurn(duel, loadout, rng);
-  duel.toMove = 1;
+  // A second go is part of the same turn.
+  const again = !!duel.again && !duel.over;
+  duel.again = false;
+  duel.repeated = again;
+  if (again) duel.turn--;
+  else endTurn(duel, loadout, rng);
+  duel.toMove = again ? 0 : 1;
   checkClassic(duel);
   return true;
 }
@@ -446,6 +474,7 @@ export function passTurn(duel: Duel, rng: Rng, loadout?: Loadout) {
   duel.iced = null;
   duel.scoreless++;
   duel.turn++;
+  duel.repeated = false;
   duel.events = [];
   duel.gains = [];
   signal(duel, "passed", loadout, rng);
@@ -502,9 +531,10 @@ export function foeTurn(
   duel.events = [];
   duel.gains = [];
   // Foes never benefit from the player's charms.
-  const rules: ScoreRules = { frozen: freezes(boss) };
+  const rules: ScoreRules = { frozen: freezes(boss), layout: duel.layout };
   const moves = findMoves(duel.board, duel.foeRack, dict, duel.lang, rules, duel.foe.skill.reach);
-  const move = chooseMove(moves, duel.foeRack, duel.lang, duel.foe.skill, rng);
+  const sight = { board: duel.board, rules, marked: duel.specials?.map((s) => s.cell) };
+  const move = chooseMove(moves, duel.foeRack, duel.lang, duel.foe.skill, rng, sight);
   if (move) {
     // Every word the move makes, read before its tiles are on the board.
     const words = analyse(duel.board, move.placements, dict, duel.lang, rules).words.map((w) => w.word);
@@ -580,6 +610,6 @@ export function foeTurn(
 /** The strongest word the player could play now. */
 export function insight(duel: Duel, dict: Dictionary, boss?: BossRule) {
   const rack = duel.rack.filter((t) => t.id !== duel.iced);
-  return bestMove(duel.board, rack, dict, duel.lang, scoreRules(boss));
+  return bestMove(duel.board, rack, dict, duel.lang, rulesFor(duel, boss));
 }
 

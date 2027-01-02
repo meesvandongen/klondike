@@ -2,7 +2,7 @@
 // its boss. Before each duel you pick a path: a gentle one, or a steep one with
 // a tougher foe and a better reward. After a win you pick one of three cards.
 import type { Moment } from "./conditions";
-import { charms, enchantIds } from "./content";
+import { charms, enchantIds, foes } from "./content";
 import { newDuel, type Duel, type Loadout } from "./duel";
 import { starterBag, type Enchant, type Tile } from "./tiles";
 import { hash, next, sample, shuffle, type Rng } from "./rng";
@@ -46,6 +46,8 @@ export interface Route {
   foe: number;
   steep: boolean;
   reward: RewardKind;
+  /** Fought on a board with its squares shuffled about. */
+  wild?: boolean;
 }
 
 /** Ways to change your bag; each asks which tile. */
@@ -125,8 +127,16 @@ function openRoutes(run: Run) {
   }
   const met = run.taken.map((route) => route.foe);
   const foes = sample(run.rng, [0, 1, 2, 3].filter((i) => !met.includes(i)), 2);
-  run.routes = run.plan[run.step].map((reward, side) => ({ foe: foes[side], steep: side > 0, reward }));
+  // Now and then, once you know the usual board, it is a different one.
+  run.routes = run.plan[run.step].map((reward, side) => ({
+    foe: foes[side],
+    steep: side > 0,
+    reward,
+    wild: run.duels > 0 && next(run.rng) < WILD,
+  }));
 }
+
+const WILD = 0.25;
 
 export const isBoss = (run: Run) => run.step === STEPS - 1;
 /** 1 to 9, for showing progress. */
@@ -173,11 +183,12 @@ export function foeFor(run: Run, route = run.routes[run.chosen]): Duel["foe"] {
     hp: health,
     maxHp: health,
     power:
-      [0.38, 0.42, 0.55][region] *
+      [0.31, 0.32, 0.46][region] *
       [0.74, 1, 1.05][level + 1] *
       (1 + higher * HIGHER.power) *
       (steep ? STEEP.power : 1),
     skill: {
+      style: foes[themeOf(run)][route.foe].style,
       sharpness: Math.max(0.05, Math.min(1, sharpness)),
       reach: Math.max(4, Math.min(11, [5, 6, 7][region] + boss + level)),
     },
@@ -186,12 +197,13 @@ export function foeFor(run: Run, route = run.routes[run.chosen]): Duel["foe"] {
 
 // Points a foe's word is worth before its power, by region (measured by
 // scripts/balance.ts), so a path can say roughly what it will cost.
-const TYPICAL = [11, 12.5, 12.5, 12.5, 12.5, 12.5];
+const TYPICAL = [13.5, 17, 16, 16, 16, 16];
 export const attackOf = (foe: Duel["foe"]) => Math.round(foe.power * TYPICAL[foe.region]);
 
 export function startDuel(run: Run, choice = 0): Duel {
   run.chosen = choice;
-  return newDuel({ mode: "combat", lang: run.lang, foe: foeFor(run), rng: run.rng, loadout: run });
+  const wild = run.routes[choice].wild;
+  return newDuel({ mode: "combat", lang: run.lang, foe: foeFor(run), rng: run.rng, loadout: run, wild });
 }
 
 export const cocoaAmount = (run: Run) =>

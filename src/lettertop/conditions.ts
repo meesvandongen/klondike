@@ -1,5 +1,6 @@
 // Everything an amulet or a magic tile can hang on: moments that happen, states
 // that hold, and shapes of a word. Each one here is detected, and tested.
+import type { Premium } from "./board";
 import { isVowel } from "./tiles";
 
 /** Something that happens. The rules note each one as it does. */
@@ -29,6 +30,8 @@ export interface States {
 /** What is known about the word being laid. */
 export interface ScoreContext {
   lang: "nl" | "en";
+  /** The coloured squares your tiles land on. */
+  covered: Premium[];
   /** Every word formed, the main word first. */
   words: string[];
   horizontal: boolean;
@@ -74,6 +77,8 @@ export interface Hands {
   warm(amount: number): void;
   /** The tile that caused it gains letter value for the rest of the climb. */
   grow(amount: number): void;
+  /** You play again straight away, once a turn. */
+  again(): void;
   /** A plain tile in your bag turns magic. */
   bless(): void;
 }

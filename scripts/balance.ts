@@ -6,7 +6,7 @@
 import { spawn } from "node:child_process";
 import { availableParallelism } from "node:os";
 import words from "../desktop/output/words.json";
-import { chooseMove, findMoves, type Move, type Skill } from "../src/lettertop/ai";
+import { findMoves, type Move, type Skill } from "../src/lettertop/ai";
 import { charms, foes } from "../src/lettertop/content";
 import * as duels from "../src/lettertop/duel";
 import type { Duel } from "../src/lettertop/duel";
@@ -14,7 +14,7 @@ import * as runs from "../src/lettertop/run";
 import type { Difficulty, Gift, Run } from "../src/lettertop/run";
 import type { Enchant } from "../src/lettertop/tiles";
 import { decode } from "../src/lettertop/words";
-import type { Rng } from "../src/lettertop/rng";
+import { next, type Rng } from "../src/lettertop/rng";
 
 const dict = decode(words.nl);
 // Stand-ins for people: how well they choose, and the longest word they see.
@@ -29,8 +29,17 @@ const ruleOf = (_run: Run, duel: Duel) => foes[duel.foe.region][duel.foe.index].
 function options(run: Run, duel: Duel, skill: Skill) {
   const boss = ruleOf(run, duel);
   const rack = duel.rack.filter((t) => t.id !== duel.iced);
-  const moves = findMoves(duel.board, rack, dict, "nl", duels.scoreRules(boss), skill.reach);
+  const moves = findMoves(duel.board, rack, dict, "nl", duels.rulesFor(duel, boss, run), skill.reach);
   return { rack, boss, moves: moves.filter((m) => m.common) };
+}
+
+// A stand-in player takes a word from further down their list the weaker they
+// are. Opponents have their own way of looking; this keeps the yardstick still.
+function stand(moves: Move[], skill: Skill, rng: Rng) {
+  const sorted = moves.filter((m) => m.common).sort((a, b) => b.score - a.score);
+  const slack = 1 - skill.sharpness;
+  const at = Math.floor(sorted.length * slack * slack * (0.35 + 0.65 * next(rng)));
+  return sorted[Math.min(sorted.length - 1, at)];
 }
 
 function pick(run: Run, duel: Duel, skill: Skill, moves: Move[], rack: Duel["rack"], rng: Rng) {
@@ -39,7 +48,7 @@ function pick(run: Run, duel: Duel, skill: Skill, moves: Move[], rack: Duel["rac
     const result = duels.preview(duel, m.placements, dict, run, boss);
     return { ...m, score: result.blocked ? 0 : result.total };
   });
-  return chooseMove(scored, rack, "nl", skill, rng);
+  return stand(scored, skill, rng);
 }
 
 function playerTurn(run: Run, duel: Duel, skill: Skill, rng: Rng) {

@@ -25,6 +25,8 @@ export interface States {
   foeBelowHalf: boolean;
   smallBag: boolean;
   amulets: number;
+  /** How big your snowball has rolled. */
+  snowball: number;
 }
 
 /** What is known about the word being laid. */
@@ -77,6 +79,8 @@ export interface Hands {
   warm(amount: number): void;
   /** The tile that caused it gains letter value for the rest of the climb. */
   grow(amount: number): void;
+  /** Your snowball picks up more. */
+  roll(): void;
   /** You play again straight away, once a turn. */
   again(): void;
   /** A plain tile in your bag turns magic. */

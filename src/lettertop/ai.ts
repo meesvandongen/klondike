@@ -83,8 +83,9 @@ export function findMoves(
     // An empty board reads the same both ways.
     if (opening && step !== 1) continue;
     const allowed = crossChecks(board, dict, other);
+    for (const cell of rules.snow ?? []) allowed[cell] = 0;
     const anchor = (cell: number) => {
-      if (board[cell]) return false;
+      if (board[cell] || rules.snow?.includes(cell)) return false;
       if (opening) return cell === CENTER;
       const col = cell % SIZE;
       return !!(

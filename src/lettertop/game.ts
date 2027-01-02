@@ -362,9 +362,16 @@ export function currentPreview(app: App): Preview | null {
   return app.cache.value;
 }
 
-function place(app: App, tile: Tile, cell: number, as?: string) {
+/** Whether a tile may go on this square. A blank may become any letter. */
+export function canPlace(app: App, cell: number, letter: string) {
   const duel = app.saved.duel!;
-  if (duel.board[cell] || app.pending.some((p) => p.cell === cell)) return false;
+  if (duels.snowed(duel).includes(cell)) return false;
+  const there = duel.board[cell];
+  return !there || (!!app.saved.run?.charms.includes("stack") && duel.mode === "combat" && there.as !== letter);
+}
+
+function place(app: App, tile: Tile, cell: number, as?: string) {
+  if (!canPlace(app, cell, as ?? tile.letter) || app.pending.some((p) => p.cell === cell)) return false;
   if (tile.letter === "?" && !as) {
     app.blank = { cell, id: tile.id };
     app.modal = "blank";
@@ -387,7 +394,7 @@ function advance(app: App) {
   const limit = (at: number) =>
     at < SIZE * SIZE && (cursor.down || Math.floor(at / SIZE) === Math.floor(cursor.cell / SIZE));
   let at = cursor.cell + step;
-  while (limit(at) && (app.saved.duel!.board[at] || app.pending.some((p) => p.cell === at)))
+  while (limit(at) && (app.saved.duel!.board[at] || duels.snowed(app.saved.duel!).includes(at) || app.pending.some((p) => p.cell === at)))
     at += step;
   app.cursor = limit(at) ? { cell: at, down: cursor.down } : null;
 }
@@ -429,12 +436,12 @@ export function tapCell(app: App, cell: number) {
     app.sounds.push("tap");
     return;
   }
-  if (duel.board[cell]) return;
   const tile = rackLeft(app).find((t) => t.id === app.picked);
   if (tile) {
     place(app, tile, cell);
     return;
   }
+  if (duel.board[cell] || duels.snowed(duel).includes(cell)) return;
   // Tap to aim; tap again to turn; a third time to let go.
   app.sounds.push("tap");
   if (app.cursor?.cell !== cell) app.cursor = { cell, down: false };
@@ -474,7 +481,8 @@ export function chooseBlank(app: App, letter: string) {
 /** Drag a rack or pending tile to a square. */
 export function dropOnCell(app: App, id: number, cell: number) {
   if (!myTurn(app) || app.swapping || frozen(app, id)) return;
-  if (app.saved.duel!.board[cell]) return;
+  const moving = app.pending.find((p) => p.tile.id === id)?.as ?? rackLeft(app).find((t) => t.id === id)?.letter;
+  if (!moving || !canPlace(app, cell, moving)) return;
   const from = app.pending.find((p) => p.tile.id === id);
   const other = app.pending.find((p) => p.cell === cell);
   if (from) {
@@ -536,6 +544,7 @@ const complaints: Record<string, Text> = {
   connect: ["Sluit aan op een woord op het bord.", "Connect to a word on the board."],
   short: ["Een woord heeft minstens twee letters.", "A word needs at least two letters."],
   none: ["Leg eerst een woord.", "Lay a word first."],
+  snow: ["Daar ligt sneeuw.", "There is snow there."],
 };
 
 export function complaint(result: Preview): Text {

@@ -70,7 +70,7 @@ export interface FormedWord {
   score: number;
 }
 
-export type MoveError = "none" | "line" | "gap" | "center" | "connect" | "short" | "word";
+export type MoveError = "none" | "line" | "gap" | "center" | "connect" | "short" | "word" | "snow";
 
 export interface Analysis {
   error: MoveError | null;
@@ -91,6 +91,10 @@ export interface ScoreRules {
   layout?: Premium[];
   /** Two separate words may be laid in one turn. */
   split?: boolean;
+  /** A tile may go on top of a different letter. */
+  stack?: boolean;
+  /** Squares under snow: nothing goes there, and words end at its edge. */
+  snow?: number[];
 }
 
 export function analyse(
@@ -135,7 +139,10 @@ function single(
   });
   if (!placements.length) return fail("none");
   const added = new Map(placements.map((p) => [p.cell, p]));
-  if (added.size !== placements.length || placements.some((p) => board[p.cell])) return fail("none");
+  if (added.size !== placements.length) return fail("none");
+  if (placements.some((p) => rules.snow?.includes(p.cell))) return fail("snow");
+  // Only a different letter can go on top of one that is there.
+  if (placements.some((p) => board[p.cell] && (!rules.stack || board[p.cell]!.as === p.as))) return fail("none");
   const occupied = (cell: number) => !!board[cell] || added.has(cell);
   const rows = new Set(placements.map((p) => Math.floor(p.cell / SIZE)));
   const cols = new Set(placements.map((p) => p.cell % SIZE));
@@ -167,6 +174,7 @@ function single(
     const touches = placements.some((p) => {
       const col = p.cell % SIZE;
       return (
+        board[p.cell] ||
         (col > 0 && board[p.cell - 1]) ||
         (col < SIZE - 1 && board[p.cell + 1]) ||
         board[p.cell - SIZE] ||
@@ -196,7 +204,8 @@ function single(
       let value = rules.silent?.(letter) ? 0 : letterValue(lang, tile);
       if (p) {
         fresh.push(cell);
-        const premium = rules.frozen ? "" : premiumOf(rules.layout, cell);
+        // A square already built on has given its bonus.
+        const premium = rules.frozen || board[cell] ? "" : premiumOf(rules.layout, cell);
         if (premium === "DL") value *= 2;
         if (premium === "TL") value *= 3;
         if (premium === "DW" || premium === "ST") multiplier *= 2;

@@ -138,6 +138,9 @@ function openRoutes(run: Run) {
 
 const WILD = 0.25;
 
+/** On a steep path and against a boss, your opponent has the first word. */
+export const foeOpens = (run: Run, route: Route) => route.steep || isBoss(run);
+
 export const isBoss = (run: Run) => run.step === STEPS - 1;
 /** 1 to 9, for showing progress. */
 export const stageOf = (run: Run) => run.region * STEPS + run.step + 1;
@@ -154,8 +157,8 @@ const HIGHER = { health: 0.15, power: 0.07 };
 
 /** Extra health by region, making up for what your rewards add by then. */
 const STURDY = [1, 0.92, 0.84];
-/** How much more a foe on a steep path can take, and hits. */
-const STEEP = { health: 1.2, power: 1.1 };
+/** How much more a foe on a steep path can take; it also has the first word. */
+const STEEP = { health: 1.2, power: 1 };
 
 export function foeFor(run: Run, route = run.routes[run.chosen]): Duel["foe"] {
   const { step, difficulty } = run;
@@ -183,7 +186,7 @@ export function foeFor(run: Run, route = run.routes[run.chosen]): Duel["foe"] {
     hp: health,
     maxHp: health,
     power:
-      [0.31, 0.32, 0.46][region] *
+      [0.29, 0.3, 0.43][region] *
       [0.74, 1, 1.05][level + 1] *
       (1 + higher * HIGHER.power) *
       (steep ? STEEP.power : 1),
@@ -203,7 +206,9 @@ export const attackOf = (foe: Duel["foe"]) => Math.round(foe.power * TYPICAL[foe
 export function startDuel(run: Run, choice = 0): Duel {
   run.chosen = choice;
   const wild = run.routes[choice].wild;
-  return newDuel({ mode: "combat", lang: run.lang, foe: foeFor(run), rng: run.rng, loadout: run, wild });
+  const duel = newDuel({ mode: "combat", lang: run.lang, foe: foeFor(run), rng: run.rng, loadout: run, wild });
+  if (foeOpens(run, run.routes[choice])) duel.toMove = 1;
+  return duel;
 }
 
 export const cocoaAmount = (run: Run) =>

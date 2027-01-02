@@ -57,7 +57,7 @@ export const charms: Charm[] = [
   { id: "cluster", tier: 2, name: ["Letterknoop", "Letter Knot"], text: ["3 medeklinkers op rij: +6", "3 consonants in a row: +6"], add: plus(shapes.threeConsonants, 6) },
   { id: "bridge", tier: 2, name: ["Hangbrug", "Rope Bridge"], text: ["Bouw op een letter van de tegenstander: +6", "Build on your opponent's letter: +6"], add: plus(shapes.extendsFoe, 6) },
   { id: "ijs", tier: 2, name: ["IJsvogel", "Kingfisher"], text: ["Woord met IJ: +12", "Word with IJ: +12"], add: plus(shapes.ij, 12) },
-  { id: "snowball", tier: 2, name: ["Sneeuwbal", "Snowball"], text: ["+1 per woord dat je dit duel al legde", "+1 per word you already played this duel"], add: (c) => c.wordsPlayed },
+  { id: "snowball", tier: 2, name: ["Sneeuwbal", "Snowball"], text: ["Groeit bij elk gewonnen duel: elk woord +1 meer", "Grows with each duel won: every word +1 more"], add: (c) => c.states.snowball, trigger: { on: "duelWon", act: (h) => h.roll() } },
   { id: "tea", tier: 2, name: ["Kruidenthee", "Herb Tea"], text: ["Woord met 3+ klinkers: +3 warmte", "Word with 3+ vowels: +3 warmth"], trigger: { on: "scored", when: shapes.threeVowels, act: (h) => h.warm(3) } },
   { id: "hearth", tier: 2, name: ["Houtvuur", "Wood Fire"], text: ["Leg je op een bonusvakje: +3 warmte", "Cover a bonus square: +3 warmth"], trigger: { on: "premium", act: (h) => h.warm(3) } },
   { id: "coat", tier: 2, name: ["Donsjas", "Down Coat"], text: ["+30 maximale warmte", "+30 maximum warmth"] },
@@ -72,6 +72,7 @@ export const charms: Charm[] = [
   { id: "haul", tier: 2, name: ["Volle Vracht", "Full Load"], text: ["6 of meer stenen leggen: speel nog een keer", "Place 6 or more tiles: play again"], trigger: again((c) => c.placed.length >= 6) }, // 13%
   { id: "chain", tier: 2, name: ["Kettingreactie", "Chain Reaction"], text: ["4 woorden tegelijk: speel nog een keer", "4 words at once: play again"], trigger: again((c) => c.words.length >= 4) }, // 4%
   { id: "tracks", tier: 3, name: ["Dubbelspoor", "Twin Tracks"], text: ["Leg twee losse woorden in één beurt", "Lay two separate words in one turn"] },
+  { id: "stack", tier: 3, name: ["Stapelsteen", "Stacker"], text: ["Je mag een steen bovenop een andere letter leggen", "You may lay a tile on top of another letter"] },
   { id: "pack", tier: 3, name: ["Grote Rugzak", "Big Backpack"], text: ["Je rek heeft 8 stenen", "Your rack holds 8 tiles"] },
   { id: "wool", tier: 2, name: ["Wollen Muts", "Woolly Hat"], text: ["Aanvallen doen 2 minder schade", "Attacks deal 2 less damage"] },
   { id: "phoenix", tier: 3, name: ["Vuurvogelveer", "Firebird Feather"], text: ["Eenmalig: overleef met 40 warmte", "Once: survive with 40 warmth"] },
@@ -94,6 +95,7 @@ export const enchantIds = Object.keys(enchants) as Enchant[];
 
 /** What to call, and draw for, whatever changed a score. */
 export function source(id: string): { name: Text; art: string | null } {
+  if (id.startsWith("pattern:")) return { name: [id.slice(8), id.slice(8)], art: null };
   if (id === "armor") return { name: ["Dikke huid", "Thick skin"], art: null };
   if (id === "bingo") return { name: ["Alle stenen", "All tiles"], art: null };
   if (id === "gold") return { name: ["Gouden vakje", "Golden square"], art: null };

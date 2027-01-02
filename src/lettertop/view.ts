@@ -129,9 +129,12 @@ function tileTip({ lang, t }: Ctx, item: Tile): Tip {
   return { title, body: say(lang, magic.text), art: "tile_" + item.enchant, note: say(lang, magic.name) };
 }
 
-function charmTip({ s }: Ctx, id: string): Tip {
+function charmTip({ s, t, app }: Ctx, id: string): Tip {
   const item = charm(id);
-  return { title: s(item.name), body: s(item.text), art: "charm_" + id, note: s(tierNames[item.tier - 1]) };
+  // How far the snowball has rolled.
+  const size = id === "snowball" ? (app.saved.run?.snowball ?? 0) : 0;
+  const body = s(item.text) + (size ? t(" (nu +", " (now +") + size + ")" : "");
+  return { title: s(item.name), body, art: "charm_" + id, note: s(tierNames[item.tier - 1]) };
 }
 
 /** A portrait that leans in and introduces itself. */
@@ -373,7 +376,9 @@ function routeCard(ctx: Ctx, run: Run, route: Route, index: number, y: number) {
   const id = cardFrame(ctx, x, y, 406, 240, () => game.fight(app, index), tough);
   const single = !boss && run.routes.length < 2;
   const kind = boss ? t("DE BAAS", "THE BOSS") : single ? t("VASTE HALTE · IEDEREEN KOMT HIER LANGS", "FIXED STOP · EVERYONE PASSES HERE") : route.steep ? t("STEIL PAD", "STEEP PATH") : t("RUSTIG PAD", "GENTLE PATH");
-  const title = route.wild ? kind + " · " + t("WILD BORD", "WILD BOARD") : kind;
+  const title = [kind, route.wild && t("WILD BORD", "WILD BOARD"), runs.foeOpens(run, route) && t("VIJAND BEGINT", "FOE STARTS")]
+    .filter(Boolean)
+    .join(" · ");
   const traits = [foe.ruleText, foe.style && habits[foe.style]].filter(Boolean) as Text[];
   c.text(title, x + 16, y + 16, 374, 14, tough ? red : green, id);
   c.image(foeArt(foe, "idle"), x + 18, y + 40, 92, 92, id);
@@ -575,20 +580,27 @@ function board(ctx: Ctx, duel: Duel) {
     const id = c.bind(() => game.tapCell(app, cell));
     const ice = frozen && !!premium && premium !== "ST";
     const special = duel.specials?.find((other) => other.cell === cell);
-    const look = special ? special.kind.toUpperCase() : ice ? "ICE" : premium || cell % 2;
+    const look = special ? special.kind.toUpperCase() : ice ? "OFF_" + premium : premium || cell % 2;
     const square = c.image("cell_" + look, p.x, p.y, size, size, id);
     square.ref = { pile: "cell", index: cell };
     const there = duel.board[cell];
     const taken = there || mine.has(cell);
+    const drift = duel.snow?.find((other) => other.cell === cell);
+    const flake = !!duel.flakes?.includes(cell) && !taken;
+    if (flake) c.image("cell_FLAKE", p.x, p.y, size, size, id).motion = "pulse";
     if (app.cursor?.cell === cell) {
       c.box(p.x + 1, p.y + 1, size - 2, size - 2, { fill: "#ffd77af2", stroke: "#fff3d0", line: 3, radius: 8 }, id).motion = "glow";
       c.text(app.cursor.down ? "▼" : "▶", p.x, p.y + 10, size, 18, ink, id);
     }
     const name = premiumNames[premium];
     c.hover(id, {
-      ring: !taken,
+      ring: !taken && !drift,
       tip: there || mine.has(cell)
         ? undefined
+        : drift
+          ? { title: t("Sneeuw", "Snow"), body: t("Hier kan niets liggen. Smelt over " + drift.left + " beurten.", "Nothing can go here. Melts in " + drift.left + " turns."), art: "cell_SNOW" }
+        : flake
+          ? { title: t("Vlokken", "Flakes"), body: t("Hierna valt hier sneeuw.", "Snow settles here next."), art: "cell_FLAKE" }
         : special
           ? { title: s(specialTips[special.kind].title), body: s(specialTips[special.kind].body), art: "cell_" + look }
           : name
@@ -597,8 +609,13 @@ function board(ctx: Ctx, duel: Duel) {
     });
     // A faint copy of the tile in hand shows where it would land.
     const over = app.pointer;
-    if (held && !taken && over && over.x >= p.x && over.x < p.x + size && over.y >= p.y && over.y < p.y + size)
+    if (held && !drift && game.canPlace(app, cell, held.letter) && !mine.has(cell) && over && over.x >= p.x && over.x < p.x + size && over.y >= p.y && over.y < p.y + size)
       tile(ctx, held, p.x + 2, p.y + 1, size - 4, null, { alpha: 0.55 });
+    if (drift) {
+      // Heaped up over the edges: plainly no place for a tile.
+      c.image("cell_SNOW", p.x - 4, p.y - 6, size + 8, size + 8);
+      c.text(drift.left, p.x, p.y + 13, size, 15, ink);
+    }
   }
   for (let cell = 0; cell < SIZE * SIZE; cell++) {
     const there = duel.board[cell];
@@ -684,8 +701,8 @@ function rack(ctx: Ctx, duel: Duel) {
       layer.ref = { pile: "rack", index: i, tile: item.id };
     }
     if (duel.iced === item.id) {
-      c.box(x - 1, y - 1, size + 2, size + 6, { fill: "#bfe6f7aa", stroke: "#e8fbff", radius: 9 }, id);
-      c.text("❄", x, y + 12, size, 24, ink, id);
+      // The block of ice, its icicles hanging below the tile.
+      c.image("tile_frozen", x - 2, y - 2, size + 4, (size + 4) * 1.24, id);
     }
   }
   const busy = !game.myTurn(app);

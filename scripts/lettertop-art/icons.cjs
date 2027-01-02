@@ -53,6 +53,7 @@ const charms = {
   carpet: () => replay("3W", 13),
   haul: () => replay("6", 21),
   chain: () => replay("4", 21),
+  stack: () => block(9, 22, 26, 24, 5, "#c9a86a") + block(16, 8, 26, 26, 5, "#fff1d0") + text(29, 28, "A", 18, INK),
   tracks: () => [12, 30].map((y) => [6, 18, 30].map((x) => block(x, y, 11, 11, 3, "#fff1d0")).join("")).join("") + line("M44 10v30", "#f0c27a", 2.4),
   unknown: () => text(25, 36, "?", 31, "#8fa8c0"),
 };
@@ -67,7 +68,7 @@ const work = {
   double: () => slab(6, 5, "#d6c9a6") + slab(18, 16) + disc(40, 12, 8, "#4a9c5c") + line("M36 12h8M40 8v8", "#fff", 2.4),
   keep: () => slab(12, 15) + group("translate(37 13)", glow(0, 0, 11, "#fff0b0", 0.8) + star(0, 0, 10, "#ffd640")),
 };
-const rare = ["pack", "phoenix", "summit", "campfire", "mirror", "encore", "carpet", "tracks"];
+const rare = ["pack", "phoenix", "summit", "campfire", "mirror", "encore", "carpet", "tracks", "stack"];
 const common = ["pebble", "bird", "tail", "level", "ladder", "pair", "sturdy", "mittens", "thermos", "rope", "compass", "scarf", "mono"];
 
 function badge(colors, ring, art) {

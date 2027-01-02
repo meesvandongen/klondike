@@ -71,6 +71,9 @@ export interface Duel {
   words?: number;
   /** A wild board's squares. */
   layout?: Premium[];
+  /** Snow on the summit: where it lies and for how many more of your turns, and where it falls next. */
+  snow?: { cell: number; left: number }[];
+  flakes?: number[];
   /** You get to play again, and whether this already is that second go. */
   again?: boolean;
   repeated?: boolean;
@@ -82,6 +85,8 @@ export interface Loadout {
   warmth: number;
   maxWarmth: number;
   bag: Tile[];
+  /** Duels the snowball has rolled through. */
+  snowball?: number;
 }
 
 export const has = (loadout: Loadout | undefined, id: string) => !!loadout?.charms.includes(id);
@@ -126,6 +131,10 @@ export function signal(
         own.bonus = (own.bonus ?? 0) + amount;
         tell(own.letter + " is nu " + amount + " meer waard", own.letter + " is now worth " + amount + " more");
       },
+      roll() {
+        loadout.snowball = (loadout.snowball ?? 0) + 1;
+        tell("de sneeuwbal groeit: +" + loadout.snowball, "the snowball grows: +" + loadout.snowball);
+      },
       again() {
         if (duel.repeated) return;
         duel.again = true;
@@ -158,6 +167,7 @@ export function statesOf(duel: Duel, loadout?: Loadout, enchant?: Enchant): Stat
     foeBelowHalf: duel.mode === "combat" && duel.foe.hp < duel.foe.maxHp / 2,
     smallBag: !!loadout && loadout.bag.length <= 40,
     amulets: loadout?.charms.length ?? 0,
+    snowball: loadout?.snowball ?? 0,
   };
 }
 
@@ -236,13 +246,26 @@ export function newDuel(options: {
   return duel;
 }
 
+/** Common ways words are built, worth more the less often you can play them. */
+export const PATTERNS: Record<Lang, [string, number][]> = {
+  nl: [["-ER", 3], ["GE-", 8], ["BE-", 8], ["-JE", 8]],
+  en: [["-ER", 3], ["-ED", 3], ["RE-", 3], ["UN-", 8], ["-ING", 8]],
+};
+
 /**
  * What everyone gets for the hard things, upgraded or not: laying most or all of
  * the rack in one turn, making a word longer than the rack, and making three
  * words or more at once.
  */
-function feats(placed: number, words: string[]): { source: string; points: number }[] {
+function feats(placed: number, words: string[], lang: Lang): { source: string; points: number }[] {
   const found = [];
+  for (const [pattern, points] of PATTERNS[lang]) {
+    const part = pattern.replace("-", "");
+    const main = words[0] ?? "";
+    // A beginning or ending, with enough of a word left over.
+    const fits = pattern.endsWith("-") ? main.startsWith(part) : main.endsWith(part);
+    if (fits && main.length >= part.length + 3) found.push({ source: "pattern:" + pattern, points });
+  }
   if (placed === RACK - 1) found.push({ source: "many", points: 15 });
   if (placed >= RACK) found.push({ source: "bingo", points: placed > RACK ? 50 : 35 });
   const longest = Math.max(0, ...words.map((w) => w.length));
@@ -278,11 +301,35 @@ export function contextOf(
   };
 }
 
+export const snowed = (duel: Duel) => duel.snow?.map((s) => s.cell) ?? [];
+
+// The summit is where it snows.
+const SNOWY = 2;
+const SNOW_TURNS = 3;
+
+// A round has passed: old snow melts, the flakes settle, new ones appear.
+function weather(duel: Duel, rng: Rng) {
+  if (duel.mode !== "combat" || duel.foe.region !== SNOWY || duel.over) return;
+  duel.snow = (duel.snow ?? []).map((s) => ({ ...s, left: s.left - 1 })).filter((s) => s.left > 0);
+  for (const cell of duel.flakes ?? [])
+    if (!duel.board[cell]) duel.snow.push({ cell, left: SNOW_TURNS });
+  duel.flakes = [];
+  if (duel.snow.length >= 4) return;
+  // Near the words, where it is in the way.
+  const near = (cell: number) => duel.board.some((t, at) => t && Math.abs(Math.floor(at / 11) - Math.floor(cell / 11)) + Math.abs((at % 11) - (cell % 11)) <= 2);
+  const free = Array.from({ length: 121 }, (_, cell) => cell).filter(
+    (cell) => cell !== 60 && !duel.board[cell] && !snowed(duel).includes(cell) && near(cell),
+  );
+  duel.flakes = shuffle(rng, free).slice(0, 2);
+}
+
 /** The rules a word is read by, for you or for your opponent. */
 export const rulesFor = (duel: Duel, boss: BossRule | undefined, loadout?: Loadout): ScoreRules => ({
   ...scoreRules(boss),
   layout: duel.layout,
   split: !!loadout?.charms.includes("tracks"),
+  stack: !!loadout?.charms.includes("stack"),
+  snow: snowed(duel),
 });
 
 const covered = (duel: Duel, placements: Placement[]) =>
@@ -313,7 +360,7 @@ export function preview(
     total += points;
     bonuses.push({ source, text: "+" + points });
   };
-  for (const feat of feats(placements.length, ctx.words)) {
+  for (const feat of feats(placements.length, ctx.words, duel.lang)) {
     total += feat.points;
     bonuses.push({ source: feat.source, text: "+" + feat.points });
   }
@@ -354,7 +401,16 @@ export function preview(
 }
 
 function lay(duel: Duel, placements: Placement[], who: 0 | 1) {
-  for (const p of placements) duel.board[p.cell] = { ...p.tile, as: p.as, owner: who };
+  // A tile laid over another replaces it for good; if it was yours, it goes
+  // back to your pile, so that stacking never drains the bag.
+  for (const p of placements) {
+    const covered = duel.board[p.cell];
+    if (covered?.owner === 0) {
+      const { as: _as, owner: _owner, ...kept } = covered;
+      duel.discard.push(kept);
+    }
+    duel.board[p.cell] = { ...p.tile, as: p.as, owner: who };
+  }
 }
 
 // A crowded or stuck board is swept clean so the duel can go on.
@@ -531,7 +587,7 @@ export function foeTurn(
   duel.events = [];
   duel.gains = [];
   // Foes never benefit from the player's charms.
-  const rules: ScoreRules = { frozen: freezes(boss), layout: duel.layout };
+  const rules: ScoreRules = { frozen: freezes(boss), layout: duel.layout, snow: snowed(duel) };
   const moves = findMoves(duel.board, duel.foeRack, dict, duel.lang, rules, duel.foe.skill.reach);
   const sight = { board: duel.board, rules, marked: duel.specials?.map((s) => s.cell) };
   const move = chooseMove(moves, duel.foeRack, duel.lang, duel.foe.skill, rng, sight);
@@ -543,7 +599,7 @@ export function foeTurn(
     lay(duel, move.placements, 1);
     let points = move.score;
     const bonuses: Bonus[] = [];
-    for (const feat of feats(move.placements.length, words)) points += feat.points;
+    for (const feat of feats(move.placements.length, words, duel.lang)) points += feat.points;
     // The land's squares are there for your opponent too.
     const special = covered(duel, move.placements);
     for (const s of special) if (s.kind === "gold") points += GOLD;
@@ -605,6 +661,7 @@ export function foeTurn(
   if (freezes(boss) && duel.rack.length) duel.iced = duel.rack[int(rng, duel.rack.length)].id;
   sweep(duel);
   checkClassic(duel);
+  weather(duel, rng);
 }
 
 /** The strongest word the player could play now. */

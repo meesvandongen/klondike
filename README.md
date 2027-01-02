@@ -55,6 +55,11 @@ opponents; your word score is the damage you deal, and theirs costs warmth.
   and coloured squares catch their eye. Some are greedy, show off long words or
   shut off the red squares. Now and then a path has a wild board, with the
   coloured squares somewhere else.
+- **Word patterns**: everyone gets a little extra for common endings and
+  beginnings (-er, ge-, be-, -je; in English -er, -ed, re-, un-, -ing).
+- **Snow**: at the summit it settles on the board, announced a turn ahead, and
+  melts after three turns. Nothing can be laid on it.
+- **Who starts**: you, except on a steep path and against a boss.
 - **Hints**: three per region lay out your strongest word.
 - **Modes**: new climb, a daily climb (the same mountain for everyone) and a
   classic duel with a full bag.

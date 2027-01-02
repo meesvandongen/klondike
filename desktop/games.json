@@ -29,6 +29,16 @@
     "fullscreen": false,
     "appId": "com.solitairesuite.klondike"
   },
+  "lettertop": {
+    "title": "Lettertop",
+    "width": 1180,
+    "height": 920,
+    "minWidth": 900,
+    "minHeight": 720,
+    "resizable": true,
+    "fullscreen": false,
+    "appId": "com.solitairesuite.lettertop"
+  },
   "pyramid": {
     "title": "Pyramid",
     "width": 1024,

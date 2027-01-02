@@ -74,7 +74,7 @@ function attachControls(win) {
     accelerator,
     click: () => win.sendGlobalEvent("command", key),
   });
-  const template = [
+  const template = game === "lettertop" ? wordMenu(command) : [
     {
       label: "Game",
       submenu: [
@@ -111,6 +111,27 @@ function attachControls(win) {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
+function wordMenu(command) {
+  return [
+    { label: "Lettertop", submenu: [command("Menu", "CmdOrCtrl+,", "menu"), { role: "quit" }] },
+    {
+      label: "Word",
+      submenu: [
+        command("Play", "Enter", "save"),
+        command("Recall", "Escape", "close"),
+        command("Remove last tile", "Backspace", "back"),
+        command("Turn direction", "Space", "turn"),
+        command("Shuffle rack", "CmdOrCtrl+R", "shuffle"),
+        // Letters type onto the board.
+        ...[..."abcdefghijklmnopqrstuvwxyz"].map((letter) =>
+          command(letter.toUpperCase(), letter.toUpperCase(), "type" + letter),
+        ),
+      ],
+    },
+    { label: "Help", submenu: [command("How to play", "F1", "help")] },
+  ];
+}
+
 function attachLinuxDisplay(win) {
   const { spawn, spawnSync } = require("node:child_process");
   const { createInterface } = require("node:readline");
@@ -135,7 +156,7 @@ function attachLinuxDisplay(win) {
   });
   createInterface({ input: host.stdout }).on("line", (line) => {
     if (/^\d+$/.test(line)) win.sendGlobalEvent("solitaireTap", Number(line));
-    else if (/^(?:[a-z]+|drop \d+ \d+|hover \d+)$/.test(line)) win.sendGlobalEvent("command", line);
+    else if (/^(?:[a-z]+|drop \d+ \d+|hover \d+|at -?\d+ -?\d+)$/.test(line)) win.sendGlobalEvent("command", line);
   });
   win.on("-lynx-message", (name, data) => {
     if (name === "board") host.stdin.write(JSON.stringify(data) + "\n");
@@ -175,10 +196,27 @@ app
       setTimeout(() => fail("Timed out waiting for the game"), 30000);
       // Renderer exceptions can arrive after ready-to-show.
       const finish = async () => {
-        if (game !== "hearts") await firstDeal;
+        // Hearts and Lettertop do not ask for deals.
+        if (!["hearts", "lettertop"].includes(game)) await firstDeal;
         setTimeout(() => app.exit(0), 1500);
       };
-      if (linux) {
+      if (linux && game === "lettertop") {
+        // Start a climb and reach the first duel through the input bridge.
+        const path = ["Nieuwe klim", "Op weg!", "Kies dit pad", "SPEEL"];
+        let stage = 0;
+        mainWindow.on("-lynx-message", (name, board) => {
+          if (name !== "board" || stage >= path.length) return;
+          const item = board.layers.find((layer) => layer.text === path[stage] && layer.id != null);
+          const shown = board.layers.some((layer) => layer.text === path[stage]);
+          if (stage === path.length - 1 && shown) {
+            stage++;
+            void finish();
+          } else if (item) {
+            stage++;
+            mainWindow.sendGlobalEvent("solitaireTap", item.id);
+          }
+        });
+      } else if (linux) {
         let stage = 0;
         mainWindow.on("-lynx-message", (name, board) => {
           if (name !== "board" || !board.layers.length) return;

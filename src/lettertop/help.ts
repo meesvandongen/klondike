@@ -1,0 +1,40 @@
+import type { Text } from "./content";
+
+export const pages: { title: Text; lines: Text[] }[] = [
+  {
+    title: ["Woorden leggen", "Laying words"],
+    lines: [
+      ["Leg woorden van links naar rechts of van boven naar beneden.", "Lay words left to right or top to bottom."],
+      ["Het eerste woord gaat over de ster in het midden. Daarna sluit elk woord aan.", "The first word covers the star in the middle. Every later word connects."],
+      ["Alle nieuwe kruiswoorden moeten ook bestaan.", "Every new crossing word must exist too."],
+      ["Je tegenstander speelt alleen bekende woorden. Jij mag alles uit de woordenlijst.", "Your opponent plays only familiar words. You may play anything in the list."],
+      ["2L en 3L vermenigvuldigen een letter, 2W en 3W het hele woord.", "2L and 3L multiply a letter, 2W and 3W the whole word."],
+      ["Sleep stenen naar het bord, of tik een steen en dan een vakje.", "Drag tiles to the board, or tap a tile and then a square."],
+      ["Tik eerst een leeg vakje om te typen. Nog eens tikken draait de richting.", "Tap an empty square to type. Tap it again to turn."],
+      ["Zeven stenen in één beurt levert 35 bonuspunten op.", "Using seven tiles in one turn earns 35 bonus points."],
+    ],
+  },
+  {
+    title: ["De klim", "The climb"],
+    lines: [
+      ["Twaalf duels brengen je naar de top: vier per gebied, de vierde tegen de baas.", "Twelve duels take you to the top: four per region, the fourth against its boss."],
+      ["In een duel is jouw woordscore de schade aan je tegenstander.", "In a duel your word score is the damage you deal."],
+      ["Hun woorden kosten jou warmte. Je warmte gaat mee naar het volgende duel.", "Their words cost you warmth. Your warmth carries over to the next duel."],
+      ["Voor elk duel kies je een pad: rustig, of steil met een sterkere tegenstander en een betere beloning.", "Before each duel you pick a path: gentle, or steep with a stronger opponent and a better reward."],
+      ["Na een winst kies je één van drie kaarten: amuletten, magische stenen of de werkbank. Heb je het koud, dan mag warme chocolademelk ook.", "After a win you pick one of three cards: charms, magic tiles or the workbench. If you are cold, hot cocoa is an option too."],
+      ["Een baas verslaan maakt je weer helemaal warm.", "Beating a boss warms you right through."],
+      ["Per gebied heb je drie hints. Ruilen kost geen beurt, passen wel.", "You get three hints per region. Swapping keeps your turn, passing does not."],
+      ["Bij een vol bord veegt een lawine het schoon.", "When the board fills up, an avalanche sweeps it clean."],
+    ],
+  },
+  {
+    title: ["Toetsen en modi", "Keys and modes"],
+    lines: [
+      ["Typ letters om te leggen · Backspace haalt terug · Spatie draait", "Type letters to place · Backspace undoes · Space turns"],
+      ["Enter speelt het woord · Esc haalt alles terug of opent het menu", "Enter plays the word · Esc recalls or opens the menu"],
+      ["Dagelijkse klim: iedereen beklimt vandaag dezelfde berg.", "Daily climb: everyone climbs the same mountain today."],
+      ["Klassiek duel: gewone regels tegen de computer tot de zak leeg is.", "Classic duel: standard rules against the computer until the bag is empty."],
+      ["Woorden: OpenTaal (BSD / CC BY 3.0) en SCOWL door Kevin Atkinson.", "Words: OpenTaal (BSD / CC BY 3.0) and SCOWL by Kevin Atkinson."],
+    ],
+  },
+];

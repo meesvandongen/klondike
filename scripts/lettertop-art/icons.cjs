@@ -11,6 +11,8 @@ const shine = (x, y, rx, ry, angle = -30) => oval(x, y, rx, ry, "#ffffff", { opa
 const gloss = "#fff8e6";
 
 // Every emblem is drawn on a 50 × 50 square.
+// Round again: an arrow about the thing that earns it.
+const replay = (label, size) => line("M11 27a14 14 0 1 1 6 12", "#fff1d0", 5) + solid("M5 25L19 24 12 37Z", "#fff1d0") + text(26, 26 + size / 3, label, size, "#fff1d0");
 const charms = {
   breath: () => line("M8 18H30Q39 18 37 11Q32 7 29 13M6 26H38Q47 27 43 35Q38 39 34 33M10 34H23Q30 35 27 41", "#0b2038", 5.5) + line("M8 18H30Q39 18 37 11Q32 7 29 13M6 26H38Q47 27 43 35Q38 39 34 33M10 34H23Q30 35 27 41", "#d9f6ff", 3),
   jab: () => solid("M29 4L12 29H23L18 46 39 19H27Z", "#ffd23f") + line("M27 9L18 25", "#fff", 1.6),
@@ -38,6 +40,21 @@ const charms = {
   compass: () => disc(25, 25, 20, "#c9a24a") + circle(25, 25, 15, "#fff6e0") + shape("M25 11L30 25H20Z", "#d94f5c") + shape("M25 39L30 25H20Z", "#5a6c8a") + circle(25, 25, 2.4, INK),
   scarf: () => solid("M29 24L41 22L44 45L33 46Z", "#d94f5c") + line("M33 31l9 -1M34 38l9 -1M34 46v3M38 46v3M42 45v3", "#ffd9c8", 2) + solid("M7 19C7 6 43 6 43 19C43 31 7 31 7 19Z", "#d94f5c") + oval(25, 16, 11, 4.5, "#5a1e2a") + line("M11 24q14 8 28 0", "#ffd9c8", 2.4),
   coat: () => solid("M17 8H33L45 18L41 31L36 27V45H14V27L9 31L5 18Z", "#3f7fb8") + line("M25 13V45", "#1c3a5c", 2.2) + line("M14 29h22M14 37h22", "#bfe0f7", 2) + block(15, 5, 20, 9, 4, "#fff1d8"),
+  mono: () => disc(25, 25, 17, "#fff1d0") + text(25, 34, "a", 26, INK) + line("M44 16q6 9 0 18", "#fff1d0", 3),
+  cluster: () => block(5, 17, 18, 18, 4, "#fff1d0") + block(17, 24, 18, 18, 4, "#f0c27a") + block(27, 9, 18, 18, 4, "#d9e8f4") + text(14, 31, "S", 13, INK) + text(36, 23, "R", 13, INK) + text(26, 38, "T", 13, INK),
+  bridge: () => line("M4 20Q25 40 46 20", "#7a4a26", 4) + line("M4 14Q25 30 46 14", "#e8c088", 2.4) + line("M12 18v8M21 23v9M29 23v9M38 18v8", "#e8c088", 2) + block(2, 10, 6, 32, 2, "#8494a8") + block(42, 10, 6, 32, 2, "#8494a8"),
+  ijs: () => disc(27, 29, 12, "#2f9ad0") + disc(33, 18, 8, "#2f9ad0") + shape("M40 16L49 20 39 22Z", "#2b2b3a") + oval(28, 33, 8, 7, "#f08a3c") + circle(35, 16, 1.8, INK) + solid("M16 30L4 40 20 38Z", "#1c6a9a"),
+  snowball: () => disc(28, 28, 15, "#f4fbff") + disc(13, 39, 6, "#f4fbff") + line("M5 15q8 2 12 8M9 7q9 3 14 9", "#d9f6ff", 2.4) + circle(23, 23, 3, "#ffffff"),
+  tea: () => solid("M11 22H37V34Q37 45 24 45T11 34Z", "#6aa870") + line("M37 26q9 0 7 7t-9 6", "#6aa870", 3.6) + oval(24, 23, 13, 4, "#c8a050") + line("M18 15q-5 -5 1 -10M28 15q-5 -5 1 -10", "#fff", 2.2, { opacity: 0.8 }),
+  hearth: () => line("M8 42L40 34M10 34L42 43", "#7a4a26", 6) + solid("M25 4C36 18 36 24 33 31Q25 40 17 31C13 23 20 20 25 4Z", "#f0742a") + shape("M25 19C31 26 30 29 28 33Q25 36 22 33C20 28 23 26 25 19Z", "#ffe27a"),
+  campfire: () => glow(25, 24, 23, "#ffb050", 0.8) + solid("M3 44L25 10 47 44Z", "#5a6c8a") + solid("M25 20C33 30 33 34 30 39Q25 45 20 39C17 33 22 31 25 20Z", "#f0742a") + shape("M25 30q5 6 0 11q-5 -5 0 -11Z", "#ffe27a"),
+  mirror: () => oval(25, 31, 21, 12, volume("#7fc4e8"), edge("#3a7a9c")) + solid("M10 25L25 5 40 25Z", "#7895bb") + shape("M10 33L25 46 40 33Z", "#7895bb", { opacity: 0.55 }) + shape("M25 5L19 13 25 11 31 13Z", "#fff") + line("M8 30h34", "#e8f8ff", 1.6, { opacity: 0.8 }),
+  encore: () => replay("7", 21),
+  carpet: () => replay("3W", 13),
+  haul: () => replay("6", 21),
+  chain: () => replay("4", 21),
+  stack: () => block(9, 22, 26, 24, 5, "#c9a86a") + block(16, 8, 26, 26, 5, "#fff1d0") + text(29, 28, "A", 18, INK),
+  tracks: () => [12, 30].map((y) => [6, 18, 30].map((x) => block(x, y, 11, 11, 3, "#fff1d0")).join("")).join("") + line("M44 10v30", "#f0c27a", 2.4),
   unknown: () => text(25, 36, "?", 31, "#8fa8c0"),
 };
 const supplies = {
@@ -51,8 +68,8 @@ const work = {
   double: () => slab(6, 5, "#d6c9a6") + slab(18, 16) + disc(40, 12, 8, "#4a9c5c") + line("M36 12h8M40 8v8", "#fff", 2.4),
   keep: () => slab(12, 15) + group("translate(37 13)", glow(0, 0, 11, "#fff0b0", 0.8) + star(0, 0, 10, "#ffd640")),
 };
-const rare = ["pack", "phoenix", "summit"];
-const common = ["pebble", "bird", "tail", "level", "ladder", "pair", "sturdy", "mittens", "thermos", "rope", "compass", "scarf"];
+const rare = ["pack", "phoenix", "summit", "campfire", "mirror", "encore", "carpet", "tracks", "stack"];
+const common = ["pebble", "bird", "tail", "level", "ladder", "pair", "sturdy", "mittens", "thermos", "rope", "compass", "scarf", "mono"];
 
 function badge(colors, ring, art) {
   return (

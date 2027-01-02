@@ -2,13 +2,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import words from "../desktop/output/words.json";
 import { decode, isFamiliar, isWord } from "../src/lettertop/words";
-import { analyse, emptyBoard, premiumAt, CENTER, SIZE } from "../src/lettertop/board";
+import { analyse, emptyBoard, premiumAt, wildLayout, CENTER, SIZE } from "../src/lettertop/board";
 import { chooseMove, findMoves } from "../src/lettertop/ai";
 import { charm, charms, foes } from "../src/lettertop/content";
 import * as duels from "../src/lettertop/duel";
 import * as runs from "../src/lettertop/run";
 import * as game from "../src/lettertop/game";
 import { runningTotals } from "../src/lettertop/fx";
+import { moments, shapes } from "../src/lettertop/conditions";
 import { view, command, drop, dropAt, pointAt } from "../src/lettertop/view";
 import { existsSync } from "node:fs";
 
@@ -22,10 +23,18 @@ const app = (lang = "nl") => {
   saved.lang = lang;
   return game.newApp(saved, (l) => dicts[l], 12345);
 };
+/** Leave the region's story, taking the first amulet if it is offered. */
+const setOut = (a) => {
+  game.enterRegion(a);
+  if (a.screen !== "reward") return;
+  game.takeReward(a, 0);
+  // Most tests are about something else than the amulet.
+  a.saved.run.charms = [];
+};
 const duelApp = (lang) => {
   const a = app(lang);
   game.begin(a, "climb");
-  game.enterRegion(a);
+  setOut(a);
   game.fight(a);
   return a;
 };
@@ -37,8 +46,12 @@ const press = (a, label) => {
   actions[layer.id]();
 };
 
-/** Take the first card, picking a tile if it is the workbench's. */
+/** Take the first card of every choice, picking a tile if it is the workbench's. */
 function takeFirst(a) {
+  for (let i = 0; i < 3 && a.screen === "reward"; i++) takeOne(a);
+}
+
+function takeOne(a) {
   game.takeReward(a, 0);
   if (a.screen !== "bag") return;
   const gift = a.saved.reward.gifts[a.picking];
@@ -121,10 +134,12 @@ void test("charms add before they multiply", () => {
   run.charms = ["twins", "breath"];
   const result = duels.preview(duel, across("BOMEN"), dicts.nl, run, undefined);
   const plain = duels.preview(duel, across("BOMEN"), dicts.nl, { ...run, charms: [] }, undefined);
-  assert.equal(result.total, plain.total + 10);
+  assert.equal(result.total, plain.total);
+  run.charms = ["twins", "pebble"];
   const double = duels.preview(duel, across("BOOM"), dicts.nl, run, undefined);
   const base = analyse(duel.board, across("BOOM"), dicts.nl, "nl").score;
-  assert.equal(double.total, base * 2);
+  assert.equal(double.total, Math.round((base + 1) * 1.5));
+  assert.equal(double.bonuses.at(-1).text, "×1½");
 });
 
 void test("the climb is twelve duels, each region ending at its boss", () => {
@@ -153,11 +168,12 @@ void test("each step offers a gentle path and a tougher, richer one", () => {
     const [gentle, steep] = run.routes;
     assert.notEqual(gentle.foe, steep.foe);
     assert.ok(!gentle.steep && steep.steep);
-    assert.ok(["charm", "workshop"].includes(gentle.reward));
-    assert.ok(["strong", "tiles"].includes(steep.reward));
+    assert.ok(["tiles", "workshop"].includes(gentle.reward));
+    assert.equal(steep.reward, "rich");
     const easy = runs.foeFor(run, gentle);
     const hard = runs.foeFor(run, steep);
-    assert.ok(hard.maxHp > easy.maxHp && hard.power > easy.power);
+    // Tougher to beat, and it moves first.
+    assert.ok(hard.maxHp > easy.maxHp && runs.foeOpens(run, steep) && !runs.foeOpens(run, gentle));
     for (let step = 1; step < runs.STEPS; step++) runs.advance(run);
     assert.deepEqual(run.routes, [{ foe: 4, steep: false, reward: "strong" }]);
   }
@@ -173,6 +189,9 @@ void test("a win offers three cards of the path's kind, and cocoa when cold", ()
   assert.deepEqual(kinds("charm", 100), ["charm", "charm", "charm"]);
   assert.deepEqual(kinds("tiles", 100), ["tile", "tile", "tile"]);
   assert.deepEqual(kinds("workshop", 40), ["remove", "double", "keep", "cocoa"]);
+  // The steep way lets you choose twice.
+  run.routes[0] = { foe: 0, steep: true, reward: "rich" };
+  assert.equal(runs.winDuel(run).picks, 2);
   runs.takeGift(run, { kind: "cocoa" });
   assert.equal(run.warmth, 75);
   // A boss warms you without being asked, and offers better charms.
@@ -264,7 +283,7 @@ void test("a daily climb is the same mountain and the same letters for everyone"
   const start = () => {
     const a = app();
     game.begin(a, "daily");
-    game.enterRegion(a);
+    setOut(a);
     game.fight(a);
     game.pass(a);
     game.foeMove(a);
@@ -324,6 +343,12 @@ void test("a climb saved under the old rules is dropped, but not the profile", (
 void test("twelve wins reach the summit", () => {
   const a = duelApp();
   for (let win = 1; ; win++) {
+    // A rack that can always play, whatever was drawn.
+    a.saved.duel.board.fill(null);
+    a.saved.duel.rack = tiles("STERENA", 800);
+    // On some duels your opponent has the first word.
+    game.foeMove(a);
+    a.saved.duel.board.fill(null);
     a.saved.duel.foe.hp = 1;
     game.hint(a);
     game.hint(a);
@@ -334,6 +359,7 @@ void test("twelve wins reach the summit", () => {
     takeFirst(a);
     if (a.screen === "story") game.enterRegion(a);
     game.fight(a);
+    assert.equal(a.screen, "duel", "after win " + win);
   }
 });
 
@@ -544,7 +570,7 @@ void test("the climb goes on past the summit, harder in health and damage only",
   run.step = runs.STEPS - 1;
   const above = runs.foeFor(run, route);
   assert.ok(above.maxHp > summit.maxHp && above.power > summit.power);
-  assert.deepEqual(above.skill, summit.skill);
+  assert.deepEqual([above.skill.sharpness, above.skill.reach], [summit.skill.sharpness, summit.skill.reach]);
   // New animals live up there.
   assert.equal(above.region, runs.REGIONS);
   // Owning every charm still leaves something to choose.
@@ -569,15 +595,18 @@ void test("keep climbing takes the summit's reward and carries on", () => {
 });
 
 void test("the animals above the clouds each have a trick", () => {
-  assert.equal(foes[runs.REGIONS].length, 5);
-  assert.ok(foes[runs.REGIONS].every((foe) => foe.rule && foe.ruleText));
+  assert.equal(foes.length, runs.REGIONS + runs.LANDS);
+  for (const land of foes.slice(runs.REGIONS)) {
+    assert.equal(land.length, 5);
+    assert.ok(land.every((foe) => foe.rule && foe.ruleText));
+  }
   const fight = (rule) => {
     const run = runs.newRun({ seed: 12, lang: "nl", difficulty: "medium" });
     const duel = runs.startDuel(run);
     duel.foe.hp = 10;
     duel.toMove = 1;
     duel.turn = 9;
-    const before = [...duel.rack.map((t) => t.id)];
+    const before = duel.rack.map((t) => t.id);
     duels.foeTurn(duel, dicts.nl, run.rng, run, rule);
     return { run, duel, before };
   };
@@ -592,6 +621,7 @@ void test("the animals above the clouds each have a trick", () => {
 
 void test("the count adds your bonuses one at a time up to the total", () => {
   assert.deepEqual(runningTotals(10, [{ text: "+12" }, { text: "+1" }, { text: "×2" }, { text: "½" }]), [22, 23, 46, 23]);
+  assert.deepEqual(runningTotals(20, [{ text: "×1½" }, { text: "×1¼" }]), [30, 38]);
 });
 
 void test("magic tiles are not promised to the rack; only kept tiles are", () => {
@@ -610,4 +640,397 @@ void test("each region has two forks around a fixed stop with magic", () => {
   assert.equal(run.routes.length, 2);
   runs.advance(run);
   assert.deepEqual(run.routes.map((r) => [r.reward, r.steep]), [["tiles", false]]);
+});
+
+void test("long words and a full rack earn a bonus, upgraded or not", () => {
+  const run = runs.newRun({ seed: 3, lang: "nl", difficulty: "easy" });
+  const duel = runs.startDuel(run, 0);
+  const bonus = (word) =>
+    duels.preview(duel, across(word, CENTER - 5), dicts.nl, { ...run, charms: [] }, undefined).bonuses;
+  assert.deepEqual(bonus("BOMEN"), []);
+  assert.deepEqual(bonus("BOEKERS").map((b) => b.source), ["bingo"]);
+  assert.deepEqual(bonus("BOEKEREN").map((b) => [b.source, b.text]), [
+    ["bingo", "+50"],
+    ["long", "+10"],
+  ]);
+});
+
+void test("six tiles earn a bonus, and so do three words at once", () => {
+  const run = runs.newRun({ seed: 3, lang: "nl", difficulty: "easy" });
+  const duel = runs.startDuel(run, 0);
+  const bonus = (placements) =>
+    duels
+      .preview(duel, placements, dicts.nl, { ...run, charms: [] }, undefined)
+      .bonuses.map((b) => [b.source, b.text]);
+  assert.deepEqual(bonus(across("BOEKER", CENTER - 5)), [["pattern:-ER", "+3"], ["many", "+15"]]);
+  // With AS lying above, EN laid below it reads AE and SN too: three words.
+  duel.board[CENTER] = { id: 90, letter: "A", as: "A" };
+  duel.board[CENTER + 1] = { id: 91, letter: "S", as: "S" };
+  assert.deepEqual(bonus(across("EN", CENTER + 11)), [["words", "+10"]]);
+});
+
+// A duel with a loadout of its own, and one word to lay in it.
+const bench = (charmIds = []) => {
+  const run = runs.newRun({ seed: 21, lang: "nl", difficulty: "medium" });
+  run.charms = charmIds;
+  const duel = runs.startDuel(run);
+  duel.foe.hp = duel.foe.maxHp = 999;
+  return { run, duel };
+};
+const lay = ({ run, duel }, placements) => {
+  duel.toMove = 0;
+  const result = duels.preview(duel, placements, dicts.nl, run, undefined);
+  assert.equal(result.error, null, result.invalid + " " + JSON.stringify(result.words));
+  duels.playWord(duel, placements, result, run.rng, run);
+};
+const enchanted = (word, enchant) => {
+  const placements = across(word);
+  placements[0].tile.enchant = enchant;
+  return placements;
+};
+
+void test("every shape of a word is recognised", () => {
+  const { run, duel } = bench();
+  const context = (word, extra = {}) => ({
+    ...duels.contextOf(duel, across(word), analyse(duel.board, across(word), dicts.nl, "nl"), run),
+    ...extra,
+  });
+  const examples = {
+    vowelStart: ["APPEL", "BOOM"],
+    endsNST: ["BOMEN", "BOOM"],
+    firstIsLast: ["TENT", "BOOM"],
+    short: ["ZON", "BOMEN"],
+    long: ["BOMEN", "ZON"],
+    double: ["BOOM", "ZON"],
+    rare: ["JAS", "ZON".replace("Z", "B")],
+    allDifferent: ["ZON", "BOOM"],
+    threeVowels: ["APPELTAART", "ZON"],
+    oneVowel: ["BOOM", "BOMEN"],
+    threeConsonants: ["HERFST", "BOMEN"],
+    ij: ["IJS", "ZON"],
+    alphabetical: ["BIJ", "ZON"],
+  };
+  for (const [name, [yes, no]] of Object.entries(examples)) {
+    const word = (w) => ({ words: [w], placed: [...w] });
+    assert.ok(shapes[name](context("ZON", word(yes))), name + " " + yes);
+    assert.ok(!shapes[name](context("ZON", word(no))), name + " " + no);
+  }
+  assert.ok(shapes.across(context("ZON")) && !shapes.down(context("ZON")));
+  assert.equal(shapes.tileCount(context("ZON")), 3);
+  assert.ok(!shapes.crossWords(context("ZON")) && shapes.crossWords(context("ZON", { words: ["ZON", "NE"] })));
+  assert.ok(!shapes.extendsFoe(context("ZON")));
+  // A word built through a letter the opponent laid.
+  duel.board[CENTER] = { id: 900, letter: "E", as: "E", owner: 1 };
+  const hook = [{ cell: CENTER - 1, tile: { id: 901, letter: "N" }, as: "N" }];
+  assert.ok(shapes.extendsFoe(duels.contextOf(duel, hook, analyse(duel.board, hook, dicts.nl, "nl"), run)));
+});
+
+void test("every state is read off the duel", () => {
+  const { run, duel } = bench(["pebble"]);
+  duel.board[0] = { id: 1, letter: "A", as: "A", owner: 0, enchant: "anchor" };
+  duel.rack[0].enchant = "ember";
+  const now = () => duels.statesOf(duel, run);
+  assert.equal(duels.statesOf(duel, run, "anchor").tileOnBoard, 1);
+  assert.equal(duels.statesOf(duel, run, "ember").tileOnRack, 1);
+  assert.deepEqual([now().warmthFull, now().warmthLow, now().foeBelowHalf, now().smallBag, now().amulets], [true, false, false, false, 1]);
+  run.warmth = 10;
+  duel.foe.hp = 1;
+  run.bag = run.bag.slice(0, 40);
+  assert.deepEqual([now().warmthFull, now().warmthLow, now().foeBelowHalf, now().smallBag], [false, true, true, true]);
+});
+
+void test("every moment is noted when it happens", () => {
+  const seen = new Set();
+  const note = (of) => (of.events ?? []).forEach((moment) => seen.add(moment));
+  // A duel that starts, a first word on the star, a second built on it.
+  const one = bench();
+  note(one.duel);
+  lay(one, across("ZON"));
+  note(one.duel);
+  one.duel.turn = 2;
+  lay(one, [{ cell: CENTER + 1 + SIZE, tile: { id: 950, letter: "P" }, as: "P" }]);
+  note(one.duel);
+  duels.foeTurn(one.duel, dicts.nl, one.run.rng, one.run);
+  note(one.duel);
+  duels.swapTiles(one.duel, [one.duel.rack[0].id], one.run.rng, one.run);
+  note(one.duel);
+  one.duel.toMove = 0;
+  one.duel.bag = [];
+  one.duel.discard = tiles("AEIOUNST", 960);
+  duels.passTurn(one.duel, one.run.rng, one.run);
+  note(one.duel);
+  one.duel.foe.hp = 1;
+  one.duel.board.fill(null);
+  lay(one, across("ZON"));
+  note(one.duel);
+  // Three turns without a score bring the snow down.
+  const stuck = bench();
+  lay(stuck, across("ZON"));
+  stuck.duel.scoreless = 2;
+  stuck.duel.toMove = 0;
+  duels.passTurn(stuck.duel, stuck.run.rng, stuck.run);
+  note(stuck.duel);
+  // The hint, and the climb's own moments.
+  const a = duelApp();
+  game.hint(a);
+  game.hint(a);
+  note(a.saved.duel);
+  const run = runs.newRun({ seed: 3, lang: "nl", difficulty: "medium" });
+  for (let step = 1; step < runs.STEPS; step++) runs.advance(run);
+  const reward = runs.winDuel(run);
+  runs.takeGift(run, reward.gifts[0]);
+  note(run);
+  runs.takeGift(run, { kind: "remove" }, run.bag[0].id);
+  runs.takeGift(run, { kind: "double" }, run.bag[0].id);
+  note(run);
+  runs.advance(run);
+  note(run);
+  assert.deepEqual(moments.filter((moment) => !seen.has(moment)), []);
+});
+
+void test("the tiles that act on a moment do what they say", () => {
+  // Growing: worth 2 more each time it is played, and it stays so.
+  const grow = bench();
+  const word = enchanted("ZON", "growing");
+  word[0].tile = grow.run.bag.find((t) => t.letter === "Z");
+  word[0].tile.enchant = "growing";
+  lay(grow, word);
+  assert.equal(word[0].tile.bonus, 2);
+  assert.match(grow.duel.gains[0].text[0], /Z/);
+  // Ember: warms while it waits on the rack.
+  const ember = bench();
+  ember.run.warmth = 50;
+  ember.duel.rack[0].enchant = "ember";
+  lay(ember, across("ZON"));
+  assert.equal(ember.run.warmth, 53);
+  // Seed: playing it turns a plain tile of yours magic.
+  const seed = bench();
+  const before = seed.run.bag.filter((t) => t.enchant).length;
+  lay(seed, enchanted("ZON", "seed"));
+  assert.equal(seed.run.bag.filter((t) => t.enchant).length, before + 1);
+  // Anchor: 2 on every word while it lies on the board.
+  const anchor = bench();
+  lay(anchor, enchanted("ZON", "anchor"));
+  anchor.duel.toMove = 0;
+  const hook = [{ cell: CENTER + 1 + SIZE, tile: { id: 950, letter: "P" }, as: "P" }];
+  const result = duels.preview(anchor.duel, hook, dicts.nl, anchor.run, undefined);
+  assert.deepEqual(result.bonuses.find((b) => b.source === "anchor"), { source: "anchor", text: "+2" });
+});
+
+void test("the amulets that act on a moment heal when they should", () => {
+  const warm = (id, placements) => {
+    const table = bench([id]);
+    table.run.warmth = 50;
+    lay(table, placements);
+    return table.run.warmth - 50;
+  };
+  assert.equal(warm("hearth", across("ZON")), 3, "the star is a bonus square");
+  assert.equal(warm("tea", across("ZON")), 0);
+  assert.equal(warm("tea", across("AUTO")), 3);
+});
+
+void test("the lands past the summit differ in faces, squares and rules", () => {
+  const land = (region) => {
+    const run = runs.newRun({ seed: 4, lang: "nl", difficulty: "medium" });
+    run.region = region;
+    const duel = runs.startDuel(run);
+    return { run, duel };
+  };
+  assert.deepEqual(land(0).duel.specials, []);
+  assert.deepEqual([3, 4, 5, 6].map((r) => land(r).duel.specials[0].kind), ["gold", "half", "camp", "gold"]);
+  assert.equal(new Set([3, 4, 5].map((r) => foes[runs.themeOf(land(r).run)][4].art)).size, 3);
+  for (const [region, source, change] of [[3, "gold", "+10"], [4, "half", "×1½"]]) {
+    const { run, duel } = land(region);
+    duel.specials = [{ cell: CENTER, kind: source }];
+    const result = duels.preview(duel, across("ZON"), dicts.nl, run, undefined);
+    assert.equal(result.bonuses.find((b) => b.source === source).text, change);
+  }
+  const springs = land(5);
+  springs.duel.specials = [{ cell: CENTER, kind: "camp" }];
+  springs.run.warmth = 50;
+  lay(springs, across("ZON"));
+  assert.equal(springs.run.warmth, 56);
+});
+
+void test("you set out with one amulet, and a steep path gives two tiles", () => {
+  const a = app();
+  game.begin(a, "climb");
+  game.enterRegion(a);
+  assert.equal(a.screen, "reward");
+  game.takeReward(a, 0);
+  assert.equal(a.screen, "path");
+  assert.equal(a.saved.run.charms.length, 1);
+  assert.equal(a.saved.run.step, 0);
+  game.fight(a, 1);
+  game.foeMove(a);
+  a.saved.duel.board.fill(null);
+  a.saved.duel.foe.hp = 1;
+  game.hint(a);
+  game.hint(a);
+  game.play(a);
+  game.settle(a);
+  takeOne(a);
+  assert.equal(a.screen, "reward", "a second pick");
+  takeOne(a);
+  assert.equal(a.screen, "path");
+  assert.equal(a.saved.run.step, 1);
+  assert.equal(a.saved.run.bag.filter((t) => t.enchant).length, 2);
+});
+
+void test("a wild board keeps its squares, mirrored, off the middle lines", () => {
+  const layout = wildLayout((items) => [...items].reverse());
+  const count = (of) => of.filter((p) => p === "TW").length;
+  assert.equal(layout[CENTER], "ST");
+  assert.equal(count(layout), count(Array.from({ length: SIZE * SIZE }, (_, i) => premiumAt(i))));
+  for (let cell = 0; cell < SIZE * SIZE; cell++) {
+    assert.equal(layout[cell], layout[SIZE * SIZE - 1 - cell]);
+    const edge = [0, SIZE - 1].includes(Math.floor(cell / SIZE)) || [0, SIZE - 1].includes(cell % SIZE);
+    if (layout[cell] === "TW") assert.ok(edge, "triple off the edge");
+    if (cell !== CENTER && (Math.floor(cell / SIZE) === 5 || cell % SIZE === 5)) assert.equal(layout[cell], "");
+  }
+  const run = runs.newRun({ seed: 3, lang: "nl", difficulty: "medium" });
+  assert.equal(runs.startDuel(run).layout, undefined, "the first duel is always the usual board");
+  run.routes[0].wild = true;
+  const duel = runs.startDuel(run);
+  assert.equal(duel.layout.length, SIZE * SIZE);
+  duel.layout = Array(SIZE * SIZE).fill("");
+  duel.layout[CENTER] = "TW";
+  assert.equal(duels.preview(duel, across("ZON"), dicts.nl, run, undefined).score, 18);
+});
+
+void test("the play-again amulets each ask for something hard, and give one more go", () => {
+  const short = bench(["encore", "haul", "chain", "carpet"]);
+  lay(short, across("BOMEN"));
+  assert.equal(short.duel.toMove, 1, "five letters on plain squares earns nothing");
+  const again = bench(["haul"]);
+  lay(again, across("HERFST", CENTER - 2));
+  assert.equal(again.duel.toMove, 0);
+  assert.equal(again.duel.turn, 0);
+  // The same again does not earn a third.
+  again.duel.board.fill(null);
+  lay(again, across("HERFST", CENTER - 2).map((p, i) => ({ ...p, tile: { ...p.tile, id: 700 + i } })));
+  assert.equal(again.duel.toMove, 1);
+  // Each reads its own condition.
+  const met = (id, context) => charm(id).trigger.when(context);
+  const context = { words: ["HERFSTEN"], placed: ["H", "E"], covered: ["TW"] };
+  assert.ok(met("encore", context) && met("carpet", context));
+  assert.ok(!met("haul", context) && !met("chain", context));
+  assert.ok(met("chain", { words: ["EN", "NE", "OF", "OM"] }) && !met("carpet", { covered: ["DW"] }));
+});
+
+void test("twin tracks lets you lay two separate words", () => {
+  const { run, duel } = bench();
+  for (const p of across("ZON")) duel.board[p.cell] = { ...p.tile, as: p.as, owner: 1 };
+  // Under the Z and under the N, not in one line.
+  const two = [
+    { cell: CENTER + SIZE, tile: { id: 60, letter: "E" }, as: "E" },
+    { cell: CENTER + 2 - SIZE, tile: { id: 61, letter: "E" }, as: "E" },
+  ];
+  assert.equal(duels.preview(duel, two, dicts.nl, run, undefined).error, "line");
+  run.charms = ["tracks"];
+  const result = duels.preview(duel, two, dicts.nl, run, undefined);
+  assert.equal(result.error, null);
+  assert.equal(result.words.length, 2);
+  assert.equal(result.total, result.words[0].score + result.words[1].score);
+});
+
+// A board in mid-game, with plenty to choose from.
+const busy = () => {
+  const board = emptyBoard();
+  for (const p of across("STERAN", CENTER - 2)) board[p.cell] = { ...p.tile, as: p.as, owner: 0 };
+  const rack = tiles("ONDEAIT", 100);
+  return { board, rack, moves: findMoves(board, rack, dicts.nl, "nl").filter((m) => m.common) };
+};
+const many = (style, sharpness) => {
+  const { board, rack, moves } = busy();
+  return Array.from({ length: 80 }, (_, i) =>
+    chooseMove(moves, rack, "nl", { sharpness, reach: 11, style }, { seed: i + 1 }, { board }),
+  );
+};
+
+void test("an opponent who misses nothing takes the best play, a dim one rarely", () => {
+  const best = Math.max(...busy().moves.map((m) => m.score));
+  assert.ok(many(undefined, 1)[0].score >= best - 12);
+  const dim = many(undefined, 0.2);
+  assert.ok(dim.reduce((n, m) => n + m.score, 0) / dim.length < best * 0.6);
+});
+
+void test("habits differ: greed covers red squares, a show-off lays longer words", () => {
+  const red = (moves) => moves.filter((m) => m.placements.some((p) => ["TW", "DW"].includes(premiumAt(p.cell)))).length;
+  assert.ok(red(many("greedy", 0.4)) > red(many(undefined, 0.4)));
+  const length = (moves) => moves.reduce((n, m) => n + m.word.length, 0);
+  assert.ok(length(many("showoff", 0.4)) > length(many(undefined, 0.4)));
+  assert.ok(foes[0].some((foe) => foe.style) && foes[1].some((foe) => foe.style));
+});
+
+void test("the stacker amulet lays a tile over another letter, and only a different one", () => {
+  const { run, duel } = bench();
+  for (const p of across("KAT")) duel.board[p.cell] = { ...p.tile, as: p.as, owner: 1 };
+  const over = (letter) => [{ cell: CENTER + 2, tile: { id: 70, letter }, as: letter }];
+  assert.equal(duels.preview(duel, over("S"), dicts.nl, run, undefined).error, "none");
+  run.charms = ["stack"];
+  assert.equal(duels.preview(duel, over("T"), dicts.nl, run, undefined).error, "none");
+  const result = duels.preview(duel, over("S"), dicts.nl, run, undefined);
+  assert.equal(result.error, null);
+  assert.equal(result.words[0].word, "KAS");
+  lay({ run, duel }, over("S"));
+  assert.equal(duel.board[CENTER + 2].as, "S");
+});
+
+void test("common word patterns pay extra, for a beginning or an ending", () => {
+  const { run, duel } = bench();
+  const found = (word) =>
+    duels.preview(duel, across(word), dicts.nl, run, undefined).bonuses.filter((b) => b.source.startsWith("pattern:")).map((b) => b.source.slice(8) + b.text);
+  assert.deepEqual(found("BOMEN"), []);
+  assert.deepEqual(found("WERKER"), ["-ER+3"]);
+  assert.deepEqual(found("GEBAK"), ["GE-+8"]);
+  assert.deepEqual(found("HUISJE"), ["-JE+8"]);
+  assert.deepEqual(found("BED"), [], "too little left over");
+});
+
+void test("snow falls on the summit, is announced, blocks, and melts", () => {
+  const { run, duel } = bench();
+  duel.foe.region = 2;
+  run.warmth = run.maxWarmth = 9999;
+  const round = () => {
+    duel.toMove = 1;
+    duels.foeTurn(duel, dicts.nl, run.rng, run, undefined);
+  };
+  round();
+  const [first] = duel.flakes;
+  assert.ok(first !== undefined && !duel.board[first] && !duel.snow.length, "flakes first");
+  round();
+  const settled = duel.snow.find((s) => s.cell === first);
+  assert.ok(!settled || settled.left === 3);
+  duel.snow = [{ cell: CENTER, left: 1 }];
+  duel.flakes = [];
+  duel.board.fill(null);
+  assert.equal(duels.preview(duel, across("ZON"), dicts.nl, run, undefined).error, "snow");
+  assert.ok(findMoves(duel.board, tiles("ZONEN"), dicts.nl, "nl", duels.rulesFor(duel, undefined)).every((m) => m.placements.every((p) => p.cell !== CENTER)));
+  round();
+  assert.ok(!duel.snow.some((s) => s.cell === CENTER), "melted");
+  // Nowhere else does it snow.
+  const valley = bench();
+  valley.duel.toMove = 1;
+  duels.foeTurn(valley.duel, dicts.nl, valley.run.rng, valley.run, undefined);
+  assert.equal(valley.duel.flakes, undefined);
+});
+
+void test("your opponent opens on a steep path and in a boss duel", () => {
+  const run = runs.newRun({ seed: 2, lang: "nl", difficulty: "easy" });
+  assert.equal(runs.startDuel(run, 0).toMove, 0);
+  assert.equal(runs.startDuel(run, 1).toMove, 1);
+  for (let step = 1; step < runs.STEPS; step++) runs.advance(run);
+  assert.equal(runs.startDuel(run).toMove, 1);
+});
+
+void test("the snowball keeps rolling from duel to duel", () => {
+  const first = bench(["snowball"]);
+  const extra = () => duels.preview(first.duel, across("ZON"), dicts.nl, first.run, undefined).bonuses.find((b) => b.source === "snowball")?.text;
+  assert.equal(extra(), undefined);
+  first.duel.foe.hp = 1;
+  lay(first, across("ZON"));
+  assert.equal(first.run.snowball, 1);
+  first.duel = runs.startDuel(first.run);
+  assert.equal(extra(), "+1");
 });

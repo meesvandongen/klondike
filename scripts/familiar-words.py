@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 CUT = 3.0
 
 SHORT = """
-ah al as de do ei en er es ga ha he ho ik in is ja je me na nu of oh om op pa
+af ah al as at au de do ei en er es ga ha he ho ik in is ja je me na nu of oh om op pa
 tv ui uk uw we ze zo
 
 aan aap aar aas aha als are ark arm bad bah bak bal ban bar bas bat bed bek bel

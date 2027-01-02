@@ -54,6 +54,8 @@ const regionInk = [
   ["#efe4cc", "#c9b294", "#5a6a78"],
   ["#eaf2f8", "#bcd0e0", "#4a7296"],
   ["#f3e8f6", "#c9b6e0", "#6a5c9a"],
+  ["#d9f2e8", "#8fcabc", "#3a4a8a"],
+  ["#fbe4cc", "#e0a07a", "#9a4230"],
 ];
 function chart(region) {
   reseed(101 + region);
@@ -78,7 +80,12 @@ function chart(region) {
   for (const [cx, cy] of [[70, 340], [470, 200], [84, 196], [466, 400], [96, 486], [420, 506], [470, 508]])
     art += repeat(6, () => tree(cx + between(-34, 34), cy + between(-20, 20), between(6, 10)));
   if (region === 0) art += line("M540 360C470 380 500 440 420 470S380 520 360 538", "#6aa8c0", 9, { opacity: 0.6 });
-  if (region >= 2) art += repeat(26, () => star(random() * w, random() * h, between(3, 7), "#7fb4d8"));
+  // Ribbons of light in the north; steaming pools at the springs.
+  if (region === 4)
+    art += ["#3fd0a0", "#7f6ae0", "#4aa8e0"].map((c, i) => line(`M0 ${70 + i * 34}C130 ${10 + i * 40} 300 ${170 + i * 20} 540 ${50 + i * 36}`, c, 13, { opacity: 0.32 })).join("");
+  if (region === 5)
+    art += [[110, 190], [420, 260], [130, 440], [400, 100], [450, 390]].map(([x, y]) => oval(x, y, 34, 15, "#5fb8c4", { stroke: "#9a4230", strokeWidth: 2, opacity: 0.85 }) + line(`M${x - 10} ${y - 16}q-8 -10 0 -20M${x + 10} ${y - 16}q-8 -10 0 -20`, "#ffffff", 3, { opacity: 0.8 })).join("");
+  if (region >= 2 && region < 5) art += repeat(26, () => star(random() * w, random() * h, between(3, 7), "#7fb4d8"));
   // Compass rose.
   art += group("translate(486 52)", circle(0, 0, 24, "none", { stroke: "#7a5a3c", strokeWidth: 1.4 }) + shape("M0 -32L6 -6 32 0 6 6 0 32 -6 6 -32 0 -6 -6Z", "#7a5a3c") + shape("M0 -32L6 -6 0 0ZM32 0L6 6 0 0ZM0 32L-6 6 0 0ZM-32 0L-6 -6 0 0Z", "#c2412f"));
   b += clip(inner, art + rect(0, 0, w, h, 0, radial([["#5a3a1c", 0.65, 0], ["#5a3a1c", 1, 0.4]], 0.5, 0.5, 0.75)));
@@ -87,7 +94,7 @@ function chart(region) {
 }
 
 module.exports = () => {
-  for (const region of [0, 1, 2, 3]) save("map_" + region, 540, 538, () => chart(region), { scale: 1.4, jpeg: false });
+  for (const region of [0, 1, 2, 3, 4, 5]) save("map_" + region, 540, 538, () => chart(region), { scale: 1.4, jpeg: false });
   // The little climber who marks your place.
   save("climber", 38, 44, () => {
     reseed(5);

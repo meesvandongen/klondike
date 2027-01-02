@@ -77,6 +77,8 @@ export interface Duel {
   /** You get to play again, and whether this already is that second go. */
   again?: boolean;
   repeated?: boolean;
+  /** Seed tiles laid this turn, still to pass their magic on. */
+  blessing?: number[];
 }
 
 /** What a climb brings into a duel. */
@@ -141,13 +143,7 @@ export function signal(
         tell("speel nog een keer", "play again");
       },
       bless() {
-        const plain = loadout.bag.filter((t) => !t.enchant && t.letter !== "?");
-        if (!plain.length) return;
-        const chosen = plain[int(rng, plain.length)];
-        chosen.enchant = SEEDLINGS[int(rng, SEEDLINGS.length)];
-        for (const other of [...duel.bag, ...duel.discard, ...duel.rack])
-          if (other.id === chosen.id) other.enchant = chosen.enchant;
-        tell("je " + chosen.letter + " is nu magisch", "your " + chosen.letter + " turned magic");
+        if (tile) (duel.blessing ??= []).push(tile.id);
       },
     };
     trigger.act(hands);
@@ -443,6 +439,30 @@ function replace(duel: Duel, ids: Set<number>, rng: Rng, loadout?: Loadout) {
   duel.rack = [...before.flatMap((t) => (ids.has(t.id) ? fresh.splice(0, 1) : [t])), ...fresh];
 }
 
+/**
+ * Each seed tile just laid turns one plain tile of yours, sharing a word with
+ * it, magic for the rest of the climb.
+ */
+function sprout(duel: Duel, words: Analysis["words"], loadout: Loadout, rng: Rng) {
+  for (const id of duel.blessing ?? []) {
+    const shared = words
+      .filter((word) => word.cells.some((cell) => duel.board[cell]?.id === id))
+      .flatMap((word) => word.cells.map((cell) => duel.board[cell]!));
+    const plain = [...new Set(shared)].filter((t) => t.owner === 0 && t.id !== id && !t.enchant && t.letter !== "?");
+    if (!plain.length) continue;
+    const chosen = plain[int(rng, plain.length)];
+    const enchant = SEEDLINGS[int(rng, SEEDLINGS.length)];
+    for (const other of [chosen, ...loadout.bag, ...duel.bag, ...duel.discard, ...duel.rack])
+      if (other.id === chosen.id) other.enchant = enchant;
+    const [nl, en] = enchants[enchant].name;
+    (duel.gains ??= []).push({
+      source: "tile_seed",
+      text: ["je " + chosen.letter + " is nu een " + nl.toLowerCase(), "your " + chosen.letter + " is now a " + en.toLowerCase()],
+    });
+  }
+  duel.blessing = [];
+}
+
 /** Apply the player's word. The caller has checked it with `preview`. */
 export function playWord(
   duel: Duel,
@@ -487,6 +507,8 @@ export function playWord(
       loadout.warmth = Math.min(loadout.maxWarmth, loadout.warmth + 10);
     if (p.tile.enchant === "frost") duel.chilled = true;
   }
+  // Last, so that fresh magic does nothing until its tile is played again.
+  if (loadout) sprout(duel, result.words, loadout, rng);
   if (duel.mode === "combat") {
     duel.foe.hp = Math.max(0, duel.foe.hp - result.total);
     if (!duel.foe.hp) duel.over = "won";

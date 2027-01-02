@@ -104,7 +104,7 @@ export const enchants: Record<Enchant, { name: Text; text: Text; trigger?: Trigg
   echo: { name: ["Echosteen", "Echo tile"], text: ["Je hele beurt telt dubbel", "Your whole turn counts twice"] },
   ember: { name: ["Gloeisteen", "Ember tile"], text: ["Blijft hij op je rek: +3 warmte", "Kept on your rack: +3 warmth"], trigger: { on: "rested", act: (h) => h.warm(3) } },
   growing: { name: ["Groeisteen", "Growing tile"], text: ["Wordt elke keer dat je hem legt 2 waard meer", "Gains 2 value each time you play it"], trigger: { on: "played", act: (h) => h.grow(2) } },
-  seed: { name: ["Toversteen", "Seed tile"], text: ["Leg je hem, dan wordt een andere steen magisch", "When played, another tile turns magic"], trigger: { on: "played", act: (h) => h.bless() } },
+  seed: { name: ["Toversteen", "Seed tile"], text: ["Leg je hem, dan wordt een andere steen van jou in hetzelfde woord magisch", "When played, another of your tiles in the same word turns magic"], trigger: { on: "played", act: (h) => h.bless() } },
   anchor: { name: ["Ankersteen", "Anchor tile"], text: ["Zolang hij op het bord ligt: +2 per beurt", "While on the board: +2 each turn"] },
 };
 export const enchantIds = Object.keys(enchants) as Enchant[];

@@ -803,11 +803,24 @@ void test("the tiles that act on a moment do what they say", () => {
   ember.duel.rack[0].enchant = "ember";
   lay(ember, across("ZON"));
   assert.equal(ember.run.warmth, 53);
-  // Seed: playing it turns a plain tile of yours magic.
+  // Seed: playing it turns another of your tiles in the same word magic.
   const seed = bench();
-  const before = seed.run.bag.filter((t) => t.enchant).length;
-  lay(seed, enchanted("ZON", "seed"));
-  assert.equal(seed.run.bag.filter((t) => t.enchant).length, before + 1);
+  const [o, n, e] = seed.run.bag.filter((t) => !t.enchant && t.letter !== "?");
+  seed.duel.board[CENTER + 1] = { ...o, as: "O", owner: 0 };
+  seed.duel.board[CENTER + 2] = { ...n, as: "N", owner: 0 };
+  seed.duel.board[CENTER + 33] = { ...e, as: "E", owner: 0 };
+  lay(seed, enchanted("Z", "seed"));
+  const magic = [CENTER + 1, CENTER + 2].filter((cell) => seed.duel.board[cell].enchant);
+  assert.equal(magic.length, 1);
+  assert.ok(seed.run.bag.find((t) => t.id === seed.duel.board[magic[0]].id).enchant, "and stays so");
+  assert.ok(!seed.duel.board[CENTER + 33].enchant, "not a tile outside the word");
+  assert.match(seed.duel.gains[0].text[1], /is now a/);
+  // Your opponent's letters are not yours to enchant.
+  const theirs = bench();
+  theirs.duel.board[CENTER + 1] = { id: 901, letter: "O", as: "O", owner: 1 };
+  theirs.duel.board[CENTER + 2] = { id: 902, letter: "N", as: "N", owner: 1 };
+  lay(theirs, enchanted("Z", "seed"));
+  assert.ok(!theirs.duel.board[CENTER + 1].enchant && !theirs.duel.board[CENTER + 2].enchant);
   // Anchor: 2 on every word while it lies on the board.
   const anchor = bench();
   lay(anchor, enchanted("ZON", "anchor"));

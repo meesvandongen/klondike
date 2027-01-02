@@ -544,32 +544,6 @@ function cellXY(cell: number) {
   return { x: BOARD.x + (cell % SIZE) * BOARD.cell, y: BOARD.y + Math.floor(cell / SIZE) * BOARD.cell };
 }
 
-/**
- * Which way typed letters will run: a dark badge on that side of the cursor, so
- * it reads on every colour of square, and a fading trail over the ones after.
- */
-function typingMarker(ctx: Ctx, duel: Duel) {
-  const { app, c } = ctx;
-  if (!app.cursor) return;
-  const { cell, down } = app.cursor;
-  const { cell: size } = BOARD;
-  const step = down ? SIZE : 1;
-  let shown = 0;
-  for (let at = cell + step; shown < 2 && at < SIZE * SIZE; at += step) {
-    if (!down && Math.floor(at / SIZE) !== Math.floor(cell / SIZE)) break;
-    if (duel.board[at] || app.pending.some((p) => p.cell === at)) continue;
-    const p = cellXY(at);
-    const mark = c.box(p.x + size / 2 - 5, p.y + size / 2 - 5, 10, 10, { fill: "#1c2f4a", stroke: "#fff3d0", line: 2, radius: 5 });
-    mark.alpha = shown++ ? 0.45 : 0.85;
-  }
-  const p = cellXY(cell);
-  const id = c.bind(() => game.tapCell(app, cell));
-  const bx = p.x + (down ? size / 2 : size) - 13;
-  const by = p.y + (down ? size : size / 2) - 13;
-  c.box(bx, by, 26, 26, { fill: "#1c2f4a", stroke: "#fff3d0", line: 2, radius: 13 }, id);
-  c.text(down ? "▼" : "▶", bx + (down ? 0 : 1), by + 5, 26, 13, "#ffffff", id);
-}
-
 function board(ctx: Ctx, duel: Duel) {
   const { app, c, s, t, now } = ctx;
   const { x, y, cell: size } = BOARD;
@@ -593,7 +567,8 @@ function board(ctx: Ctx, duel: Duel) {
     const there = duel.board[cell];
     const taken = there || mine.has(cell);
     if (app.cursor?.cell === cell) {
-      c.box(p.x + 1, p.y + 1, size - 2, size - 2, { fill: "#ffd77a44", stroke: gold, line: 3, radius: 8 }, id).motion = "glow";
+      c.box(p.x + 1, p.y + 1, size - 2, size - 2, { fill: "#ffd77af2", stroke: "#fff3d0", line: 3, radius: 8 }, id).motion = "glow";
+      c.text(app.cursor.down ? "▼" : "▶", p.x, p.y + 10, size, 18, ink, id);
     }
     const name = premiumNames[premium];
     c.hover(id, {
@@ -637,7 +612,6 @@ function board(ctx: Ctx, duel: Duel) {
       layer.ref = { pile: "cell", index: cell, tile: p.tile.id };
     }
   }
-  typingMarker(ctx, duel);
   // The score hangs on the last tile of the word being laid.
   if (result && !result.error) {
     const end = cellXY(Math.max(...app.pending.map((p) => p.cell)));

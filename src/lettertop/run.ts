@@ -186,7 +186,7 @@ export function foeFor(run: Run, route = run.routes[run.chosen]): Duel["foe"] {
     hp: health,
     maxHp: health,
     power:
-      [0.29, 0.3, 0.43][region] *
+      [0.26, 0.27, 0.39][region] *
       [0.74, 1, 1.05][level + 1] *
       (1 + higher * HIGHER.power) *
       (steep ? STEEP.power : 1),

@@ -224,9 +224,15 @@ importers:
       '@types/node':
         specifier: ^26.0.0
         version: 26.6.12
+      dictionary-nl:
+        specifier: 2.0.0
+        version: 2.0.0
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
+      sharp:
+        specifier: 0.35.5
+        version: 0.35.5(@types/node@26.6.12)
       sigstore:
         specifier: 5.0.3
         version: 5.0.3(supports-color@10.2.2)
@@ -242,6 +248,9 @@ importers:
       vite-plus:
         specifier: 'catalog:'
         version: 1.12.0(@types/node@26.6.12)(@vitest/ui@5.1.2)(esbuild@0.28.2)(terser@5.51.4)(typescript@7.1.2)
+      wordlist-english:
+        specifier: 1.2.1
+        version: 1.2.1
       wrangler:
         specifier: ^4.0.0
         version: 4.177.0(@types/node@26.6.12)(vitest@5.1.2)
@@ -2439,6 +2448,9 @@ packages:
   devtools-protocol@0.0.1182435:
     resolution: {integrity: sha512-EmlkWb62wSbQNE1gRZZsi4KZYRaF5Skpp183LhRU7+sadKR06O1dHCjZmFSEG6Kv7P6S/UYLxcY3NlYwqKM99w==}
 
+  dictionary-nl@2.0.0:
+    resolution: {integrity: sha512-BJRu3jT52mEjDunbpC9Y1UiQJy22VUuA/N6s2Oc5KuN+hHS3MDCoTQiyjifePd2rlHtZSy0fGZaB0qXiCGh7Vw==}
+
   dir-compare@3.3.0:
     resolution: {integrity: sha512-J7/et3WlGUCxjdnD3HAAzQ6nsnc0WL6DD7WcwJb7c39iH1+AWfg+9OqzJNaI6PkBwBvm1mhZNL9iY/nRiZXlPg==}
 
@@ -4063,6 +4075,9 @@ packages:
     resolution: {integrity: sha512-Tb2FUhB4vUsGQlfSquQLYkApkuPAFQXGFzxWKHHumVz2dK+X1RUm/HnID4+TfIGYJ1kTcwOaCk/buYCEJr6YjQ==}
     engines: {node: '>=20.11'}
     hasBin: true
+
+  wordlist-english@1.2.1:
+    resolution: {integrity: sha512-vaiQQiu95UeON0WZFtiTrWfZmIiUd2rhrhMCBeEzwq3oTVzHCX8naGCqv/smSspE9kH2sN+E8lZyV0JZjqSzGw==}
 
   workerd@1.20261217.1:
     resolution: {integrity: sha512-J39scuU5NNaULJ3AeKl3zziWCGkP/hnKg3z5qUtukfPp/3rZoQpOyrDkc9y7FAEOPKvkP5t5A2bWP7WimtyNhg==}
@@ -6084,6 +6099,8 @@ snapshots:
 
   devtools-protocol@0.0.1182435: {}
 
+  dictionary-nl@2.0.0: {}
+
   dir-compare@3.3.0:
     dependencies:
       buffer-equal: 1.0.1
@@ -8011,6 +8028,8 @@ snapshots:
       isexe: 4.0.0
 
   why-is-node-running@3.2.1: {}
+
+  wordlist-english@1.2.1: {}
 
   workerd@1.20261217.1:
     optionalDependencies:

@@ -1,6 +1,6 @@
 # Solitaire Suite
 
-Six classic card games — **Klondike**, **FreeCell**, **Spider** (1-suit), **TriPeaks**, **Pyramid** and **Hearts** — built with [Lynxtron](https://lynxjs.org/lynxtron/) on desktop, with the same interface running in the browser through Lynx for Web. All games share an illustrated alpine deck and a twilight mountain table.
+Six classic card games — **Klondike**, **FreeCell**, **Spider** (1-suit), **TriPeaks**, **Pyramid** and **Hearts** — and **Lettertop**, a Dutch and English word roguelike, built with [Lynxtron](https://lynxjs.org/lynxtron/) on desktop, with the same interface running in the browser through Lynx for Web. All games share an illustrated alpine deck and a twilight mountain table.
 
 Each variant ships as its own executable (Klondike.exe / FreeCell.app / etc.) with its own icon and identifier, and the whole suite is also published as a single static website.
 
@@ -14,6 +14,37 @@ Each variant ships as its own executable (Klondike.exe / FreeCell.app / etc.) wi
 | TriPeaks  | Click only         | Chain consecutive ranks                                 |
 | Pyramid   | Click only         | Pair cards summing to 13                                |
 | Hearts    | Click only         | Trick-taking against 3 AI opponents; avoid hearts + Q♠  |
+
+## Lettertop
+
+Climb a mountain with words. Lay them on an 11×11 board against computer
+opponents; your word score is the damage you deal, and theirs costs warmth.
+
+- **Climb**: twelve duels straight up, four per region, the fourth against a boss
+  with its own house rule. Warmth carries over from duel to duel.
+- **Above the clouds**: after the summit you can keep climbing. Five new
+  animals live there, each with a trick, and every stretch is tougher.
+- **Paths**: a painted map of each region, whose trail forks into a
+  gentle and a steep way, around a fixed stop where everyone gets a magic tile. Rewards show all the way to the boss; the next
+  two opponents show their health and attack.
+- **Pick one of three**: gentle paths give a charm (23, most of them small
+  helps) or the workbench (remove, double or keep a letter); steep paths give a
+  strong charm or a magic tile, on a letter you pick. When cold you may take cocoa instead.
+- **Hints**: three per region lay out your strongest word.
+- **Modes**: new climb, a daily climb (the same mountain for everyone) and a
+  classic duel with a full bag.
+- **Nederlands / English**: interface and dictionary, switchable on the title
+  screen. The dictionaries are built in, so it plays offline.
+
+Rules live in `src/lettertop/`, the renderer in `desktop/word/`. After changing
+a number in the rules, run `pnpm run balance` (bots play the climb and report
+win rates and length) and `pnpm run balance -- charms` (what each charm adds).
+`scripts/build-words.cjs` compiles the word lists (OpenTaal and SCOWL, see
+`desktop/WORDLIST-NOTICES.txt`). The computer only plays familiar words, listed
+for Dutch in `desktop/familiar-nl.txt` (see `scripts/familiar-words.py`), and `node scripts/lettertop-art/index.cjs` redraws
+the artwork. The typefaces are Baloo 2 and Nunito (SIL OFL, see
+`desktop/art/word/FONT-LICENSES.txt`). Run `pnpm run test:words` for its tests. Sound effects are
+synthesised in the browser; the desktop builds are silent.
 
 ## Layout
 
@@ -43,7 +74,8 @@ GAME=freecell pnpm run desktop
 GAME=klondike pnpm run desktop:build
 ```
 
-Set `GAME` to klondike (default), freecell, spider, tripeaks, pyramid or hearts.
+Set `GAME` to klondike (default), freecell, spider, tripeaks, pyramid, hearts
+or lettertop.
 In PowerShell use `$env:GAME = "spider"` before running the command.
 The bundle goes to `desktop/build` and packaged artifacts to `desktop/release`.
 The build generates electron-builder.yml for Lynxtron Builder.

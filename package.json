@@ -16,6 +16,8 @@
     "desktop:build": "pnpm run desktop:bundle && lynxtron-builder --publish never",
     "desktop:bundle": "node desktop/config.cjs && rspeedy build --environment lynx && node scripts/update-build.cjs",
     "test:controls": "esbuild scripts/controls.test.js --bundle --platform=node --outfile=desktop/output/controls.test.cjs && node desktop/output/controls.test.cjs",
+    "balance": "node scripts/build-words.cjs && esbuild scripts/balance.ts --bundle --platform=node --outfile=desktop/output/balance.cjs --log-level=warning && node desktop/output/balance.cjs",
+    "test:words": "node scripts/build-words.cjs && esbuild scripts/lettertop.test.js --bundle --platform=node --outfile=desktop/output/lettertop.test.cjs && node desktop/output/lettertop.test.cjs",
     "test:updates": "node scripts/build-verifier.cjs && node scripts/updates.test.cjs"
   },
   "devDependencies": {
@@ -28,12 +30,15 @@
     "@lynx-js/web-elements": "0.12.23",
     "@lynxtron-examples/config": "0.0.10",
     "@types/node": "^26.0.0",
+    "dictionary-nl": "2.0.0",
     "esbuild": "0.28.2",
+    "sharp": "0.35.5",
     "sigstore": "5.0.3",
     "tslib": "^2.8.1",
     "typescript": "^7.0.0",
     "vite": "catalog:",
     "vite-plus": "catalog:",
+    "wordlist-english": "1.2.1",
     "wrangler": "^4.0.0"
   },
   "packageManager": "pnpm@12.29.0+sha512.deae9ae2928a517c74b622f46829a861265c024d8a26f0900d551a894f026951b8c3a8bfa09cccda152d354adae29fdea33667f67ad6b19c079450a5239a2871",

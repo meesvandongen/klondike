@@ -22,6 +22,21 @@ export interface Charm {
 }
 
 const main = (ctx: ScoreContext) => ctx.words[0];
+
+/** Common ways words are built, worth more the less often you can play them. */
+export const PATTERNS: Record<Lang, [string, number][]> = {
+  nl: [["-ER", 3], ["GE-", 8], ["BE-", 8], ["-JE", 8]],
+  en: [["-ER", 3], ["-ED", 3], ["RE-", 3], ["UN-", 8], ["-ING", 8]],
+};
+
+// A beginning or ending counts when enough of a word is left over.
+const patterns = (ctx: ScoreContext) =>
+  PATTERNS[ctx.lang].reduce((total, [pattern, points]) => {
+    const part = pattern.replace("-", "");
+    const word = main(ctx);
+    const fits = pattern.endsWith("-") ? word.startsWith(part) : word.endsWith(part);
+    return total + (fits && word.length >= part.length + 3 ? points : 0);
+  }, 0);
 const count = (word: string, test: (letter: string) => boolean) => word.split("").filter(test).length;
 const plus = (shape: (c: ScoreContext) => boolean, points: number) => (c: ScoreContext) => (shape(c) ? points : 0);
 const by = (shape: (c: ScoreContext) => boolean, factor: number) => (c: ScoreContext) => (shape(c) ? factor : 1);
@@ -54,6 +69,7 @@ export const charms: Charm[] = [
   { id: "cross", tier: 2, name: ["Kruispunt", "Crossroads"], text: ["+6 per kruiswoord", "+6 per cross word"], add: (c) => 6 * (c.words.length - 1) },
   { id: "avalanche", tier: 2, name: ["Lawine", "Avalanche"], text: ["4 of meer stenen leggen: +6", "Place 4 or more tiles: +6"], add: (c) => (shapes.tileCount(c) >= 4 ? 6 : 0) },
   { id: "crampons", tier: 2, name: ["Stijgijzers", "Crampons"], text: ["Eerste woord van elk duel: ×2", "First word of each duel: ×2"], times: (c) => (c.wordsPlayed === 0 ? 2 : 1) },
+  { id: "builder", tier: 2, name: ["Woordbouwer", "Word Builder"], text: ["-er: +3; ge-, be- of -je: +8", "-er, -ed or re-: +3; un- or -ing: +8"], add: patterns },
   { id: "cluster", tier: 2, name: ["Letterknoop", "Letter Knot"], text: ["3 medeklinkers op rij: +6", "3 consonants in a row: +6"], add: plus(shapes.threeConsonants, 6) },
   { id: "bridge", tier: 2, name: ["Hangbrug", "Rope Bridge"], text: ["Bouw op een letter van de tegenstander: +6", "Build on your opponent's letter: +6"], add: plus(shapes.extendsFoe, 6) },
   { id: "ijs", tier: 2, name: ["IJsvogel", "Kingfisher"], text: ["Woord met IJ: +12", "Word with IJ: +12"], add: plus(shapes.ij, 12) },
@@ -95,6 +111,7 @@ export const enchantIds = Object.keys(enchants) as Enchant[];
 
 /** What to call, and draw for, whatever changed a score. */
 export function source(id: string): { name: Text; art: string | null } {
+  // A duel saved before patterns became a charm still names them.
   if (id.startsWith("pattern:")) return { name: [id.slice(8), id.slice(8)], art: null };
   if (id === "armor") return { name: ["Dikke huid", "Thick skin"], art: null };
   if (id === "bingo") return { name: ["Alle stenen", "All tiles"], art: null };

@@ -246,26 +246,13 @@ export function newDuel(options: {
   return duel;
 }
 
-/** Common ways words are built, worth more the less often you can play them. */
-export const PATTERNS: Record<Lang, [string, number][]> = {
-  nl: [["-ER", 3], ["GE-", 8], ["BE-", 8], ["-JE", 8]],
-  en: [["-ER", 3], ["-ED", 3], ["RE-", 3], ["UN-", 8], ["-ING", 8]],
-};
-
 /**
  * What everyone gets for the hard things, upgraded or not: laying most or all of
  * the rack in one turn, making a word longer than the rack, and making three
  * words or more at once.
  */
-function feats(placed: number, words: string[], lang: Lang): { source: string; points: number }[] {
+function feats(placed: number, words: string[]): { source: string; points: number }[] {
   const found = [];
-  for (const [pattern, points] of PATTERNS[lang]) {
-    const part = pattern.replace("-", "");
-    const main = words[0] ?? "";
-    // A beginning or ending, with enough of a word left over.
-    const fits = pattern.endsWith("-") ? main.startsWith(part) : main.endsWith(part);
-    if (fits && main.length >= part.length + 3) found.push({ source: "pattern:" + pattern, points });
-  }
   if (placed === RACK - 1) found.push({ source: "many", points: 15 });
   if (placed >= RACK) found.push({ source: "bingo", points: placed > RACK ? 50 : 35 });
   const longest = Math.max(0, ...words.map((w) => w.length));
@@ -360,7 +347,7 @@ export function preview(
     total += points;
     bonuses.push({ source, text: "+" + points });
   };
-  for (const feat of feats(placements.length, ctx.words, duel.lang)) {
+  for (const feat of feats(placements.length, ctx.words)) {
     total += feat.points;
     bonuses.push({ source: feat.source, text: "+" + feat.points });
   }
@@ -599,7 +586,7 @@ export function foeTurn(
     lay(duel, move.placements, 1);
     let points = move.score;
     const bonuses: Bonus[] = [];
-    for (const feat of feats(move.placements.length, words, duel.lang)) points += feat.points;
+    for (const feat of feats(move.placements.length, words)) points += feat.points;
     // The land's squares are there for your opponent too.
     const special = covered(duel, move.placements);
     for (const s of special) if (s.kind === "gold") points += GOLD;

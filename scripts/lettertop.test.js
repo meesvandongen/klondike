@@ -662,7 +662,7 @@ void test("six tiles earn a bonus, and so do three words at once", () => {
     duels
       .preview(duel, placements, dicts.nl, { ...run, charms: [] }, undefined)
       .bonuses.map((b) => [b.source, b.text]);
-  assert.deepEqual(bonus(across("BOEKER", CENTER - 5)), [["pattern:-ER", "+3"], ["many", "+15"]]);
+  assert.deepEqual(bonus(across("BOEKER", CENTER - 5)), [["many", "+15"]]);
   // With AS lying above, EN laid below it reads AE and SN too: three words.
   duel.board[CENTER] = { id: 90, letter: "A", as: "A" };
   duel.board[CENTER + 1] = { id: 91, letter: "S", as: "S" };
@@ -977,14 +977,16 @@ void test("the stacker amulet lays a tile over another letter, and only a differ
   assert.equal(duel.board[CENTER + 2].as, "S");
 });
 
-void test("common word patterns pay extra, for a beginning or an ending", () => {
+void test("common word patterns pay extra, but only with the word builder", () => {
   const { run, duel } = bench();
   const found = (word) =>
-    duels.preview(duel, across(word), dicts.nl, run, undefined).bonuses.filter((b) => b.source.startsWith("pattern:")).map((b) => b.source.slice(8) + b.text);
+    duels.preview(duel, across(word), dicts.nl, run, undefined).bonuses.filter((b) => b.source === "builder").map((b) => b.text);
+  assert.deepEqual(found("GEBAK"), []);
+  run.charms = ["builder"];
   assert.deepEqual(found("BOMEN"), []);
-  assert.deepEqual(found("WERKER"), ["-ER+3"]);
-  assert.deepEqual(found("GEBAK"), ["GE-+8"]);
-  assert.deepEqual(found("HUISJE"), ["-JE+8"]);
+  assert.deepEqual(found("WERKER"), ["+3"]);
+  assert.deepEqual(found("GEBAK"), ["+8"]);
+  assert.deepEqual(found("HUISJE"), ["+8"]);
   assert.deepEqual(found("BED"), [], "too little left over");
 });
 
